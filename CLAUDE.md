@@ -147,7 +147,7 @@ argv; `env create`, `env rm`, `rm`, `exec` and `port ls` get `--no-input`; `den 
 
 ## Stale artifacts — don't trust these
 
-- The V2 decisions are in `docs/superpowers/plans/2026-11-12-den-v2-0.md` (P1 to P11), the templates design `2026-11-16-den-templates-design.md`, plan `2026-11-16-den-templates.md` and validation `2026-11-16-den-templates-validation.md`, the kit settings defaults design `2026-11-17-claude-settings-defaults-design.md` and validation `2026-11-17-claude-settings-defaults-validation.md`, the repo keys and `den scan` design `2026-11-17-den-scan-repos-design.md` (amended 2026-11-19, its §9 wins over the sheet) and validation `2026-11-17-den-scan-repos-validation.md`, and the
+- The V2 decisions are in `docs/superpowers/plans/2026-11-12-den-v2-0.md` (P1 to P18), the `den up` prompt design `2026-12-02-up-prompt-design.md`, the templates design `2026-11-16-den-templates-design.md`, plan `2026-11-16-den-templates.md` and validation `2026-11-16-den-templates-validation.md`, the kit settings defaults design `2026-11-17-claude-settings-defaults-design.md` and validation `2026-11-17-claude-settings-defaults-validation.md`, the repo keys and `den scan` design `2026-11-17-den-scan-repos-design.md` (amended 2026-11-19, its §9 wins over the sheet) and validation `2026-11-17-den-scan-repos-validation.md`, and the
   scope in `docs/superpowers/specs/2026-11-12-den-v2-scope-design.md`; the sbx measurements are in
   `2026-11-12-den-v2-spikes.md`. Everything else under `docs/superpowers/` (the v1 spec
   `2026-07-27-den-cli-design.md` included) and everything under `.superpowers/sdd/` is historical

@@ -321,9 +321,11 @@ func TestUpRefusesABadPromptBeforeAnySideEffect(t *testing.T) {
 		"claude subcommand":   {[]string{"am", "--", "setup-token"}, "more than one word"},
 		"near a subcommand":   {[]string{"am", "--", "Mcp"}, "more than one word"},
 		"two nests":           {[]string{"am", "dg", "--", "do it"}, "one nest before"},
-		"no dash":             {[]string{"am", "do it"}, "den up am -- "},
+		"no dash":             {[]string{"am", "do it"}, "den up am [options] -- "},
 		"detach":              {[]string{"am", "--detach", "--", "do it"}, "--detach"},
-		"prompt without nest": {[]string{"--", "do it"}, "den up <nest>"},
+		"detach, one word":    {[]string{"am", "--detach", "--", "mcp"}, "drop --detach"},
+		"detach, empty":       {[]string{"am", "--detach", "--", ""}, "drop --detach"},
+		"prompt without nest": {[]string{"--", "do it"}, "den up <nest> [options] -- "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newUpFixture(t)
