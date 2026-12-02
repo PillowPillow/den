@@ -5,7 +5,7 @@ home (the folder that holds den's config and state) than `~/.den`.
 
 | Command | What it does |
 |---|---|
-| [`den up <nest>`](#den-up) | create the nest's instance if needed, then run Claude in it |
+| [`den up <nest>`](#den-up) | create the nest's instance if needed, then run Claude in it, with a first prompt if you give one |
 | [`den exec <nest> -- <cmd>`](#den-exec) | create the instance if needed, run one command, return its exit code |
 | [`den shell [<instance>]`](#den-shell) | open a `bash -l` shell in an existing instance |
 | [`den ls`](#den-ls) | list the instances den created |
@@ -27,7 +27,7 @@ the nests den can see from the current folder. A template, a `--workdir` and the
 ## `den up`
 
 ```bash
-den up <nest> [-w <branch>] [--only a,b | --without a,b | -i] [--repo <path>]... [--workdir <vm path>] [--detach]
+den up <nest> [-w <branch>] [--only a,b | --without a,b | -i] [--repo <path>]... [--workdir <vm path>] [--detach] [-- <prompt>]
 ```
 
 Creates the instance if it does not exist, then attaches Claude to it, in the nest's
@@ -47,6 +47,18 @@ also gets the other mounted repos with `--add-dir`, see
 | `--detach` | create or start the instance, leave it running, and do not attach |
 
 Optional repos are described in [den-yaml.md](den-yaml.md#optional-repos).
+
+**A first prompt.** Write it after `--`, as one quoted argument:
+
+```bash
+den up api -w fix-login -- "Fix the login test, then run the suite"
+```
+
+Claude opens as usual and submits the prompt at once. den passes it as you typed it, several lines,
+quotes and a leading `-` included. The prompt is for this attach only: den does not keep it. On an
+instance that already runs, it opens a new Claude session. If Claude shows a first-run question, the
+prompt does not run while that question is open. den refuses an empty prompt, more than one argument
+after `--`, and a prompt with `--detach`, which starts no Claude session.
 
 Without a nest name, `den up` fails and lists the nests it can see.
 

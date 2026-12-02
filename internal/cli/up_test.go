@@ -236,6 +236,76 @@ func TestUpWithAddDirsAndOneRepoPassesNoAgentArgument(t *testing.T) {
 	}
 }
 
+func TestUpPassesThePromptUnchangedAfterASecondDash(t *testing.T) {
+	const prompt = "- fix `x`\nwith \"q\", $HOME and it's"
+	f := newUpFixture(t)
+	f.liveAm(t, "stale")
+	if err := f.up("am", "--", prompt); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"run", "--name", "am", "--workdir", "/h/dev/am-backend", "--", "--", prompt}
+	if got := f.lastAttach(t); !slices.Equal(got, want) {
+		t.Errorf("attach %q, want %q", got, want)
+	}
+}
+
+func TestUpPutsThePromptAfterTheAddDirs(t *testing.T) {
+	f := newUpFixture(t)
+	api, web := f.dir(t, "api"), f.dir(t, "web")
+	f.project(t, [2]string{"am", "repos: [{path: " + api + "}, {path: " + web + "}]\nadd_dirs: true"})
+	if err := f.up("am", "--workdir", api, "--", "do it"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"run", "--name", "am", "--workdir", api,
+		"-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1", "--", "--add-dir", web, "--", "do it"}
+	if got := f.lastAttach(t); !slices.Equal(got, want) {
+		t.Errorf("attach %q, want %q", got, want)
+	}
+}
+
+func TestUpPromptCreatesNoDrift(t *testing.T) {
+	f := newUpFixture(t)
+	f.project(t, [2]string{"am", "repos: [{path: " + f.dir(t, "api") + "}]"})
+	if err := f.up("am", "--", "do it"); err != nil {
+		t.Fatal(err)
+	}
+	f.live("am")
+	if err := f.up("am"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.err.String(), "changed since") {
+		t.Errorf("stderr reports drift: %s", f.err.String())
+	}
+}
+
+func TestUpRefusesABadPromptBeforeAnySideEffect(t *testing.T) {
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no prompt":           {[]string{"am", "--"}, "one prompt"},
+		"two arguments":       {[]string{"am", "--", "--model", "opus"}, "one prompt"},
+		"empty":               {[]string{"am", "--", ""}, "empty"},
+		"blank":               {[]string{"am", "--", " \n"}, "empty"},
+		"two nests":           {[]string{"am", "dg", "--", "do it"}, "one nest"},
+		"no dash":             {[]string{"am", "do it"}, "den up am -- "},
+		"detach":              {[]string{"am", "--detach", "--", "do it"}, "--detach"},
+		"prompt without nest": {[]string{"--", "do it"}, "den up <nest>"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newUpFixture(t)
+			f.project(t, [2]string{"am", "repos: [{path: " + f.dir(t, "api") + "}]"})
+			err := f.up(c.args...)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %v, want one naming %q", err, c.want)
+			}
+			if len(f.fake.Calls) != 0 || len(f.fake.Attaches) != 0 {
+				t.Errorf("sbx calls %v, attaches %v: want none", f.fake.Calls, f.fake.Attaches)
+			}
+		})
+	}
+}
+
 func TestUpWorkdirAtCreationIsOneOff(t *testing.T) {
 	f := newUpFixture(t)
 	api := f.dir(t, "api")
