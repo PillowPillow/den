@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,6 +12,11 @@ import (
 	"github.com/PillowPillow/den/v2/internal/instance"
 	"github.com/PillowPillow/den/v2/internal/nest"
 )
+
+// bareWord matches any name a claude subcommand can have, in any case, a superset of the real ones. A
+// list of them would go stale: it changes with the Claude Code version each image ships, hidden
+// commands included.
+var bareWord = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*$`)
 
 func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 	var (
@@ -62,6 +68,11 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 				// typed, and no flag of claude's gets in, which could undo the kit's own.
 				if len(after) > 1 {
 					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den up %s -- \"<prompt>\"`", len(after), o.Nest)
+				}
+				// Even after `--`, claude runs a prompt that is a subcommand's name (`update`, `mcp`), and exits
+				// on one close to it (`Mcp`). Refused, not padded with a space: den alters no prompt.
+				if bareWord.MatchString(after[0]) {
+					return fmt.Errorf("claude can read the one-word prompt %q as one of its own commands — write more than one word", after[0])
 				}
 				// --detach starts the VM and no Claude: the prompt would be lost without a word.
 				if detach {

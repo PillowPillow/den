@@ -293,6 +293,21 @@ func TestUpPromptCreatesNoDrift(t *testing.T) {
 	}
 }
 
+func TestUpPassesAOneWordPromptNoSubcommandCanBe(t *testing.T) {
+	for _, prompt := range []string{"/review", "continue."} {
+		t.Run(prompt, func(t *testing.T) {
+			f := newUpFixture(t)
+			f.liveAm(t, "stale")
+			if err := f.up("am", "--", prompt); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.lastAttach(t); got[len(got)-1] != prompt {
+				t.Errorf("attach %q, want it to end with %q", got, prompt)
+			}
+		})
+	}
+}
+
 func TestUpRefusesABadPromptBeforeAnySideEffect(t *testing.T) {
 	for name, c := range map[string]struct {
 		args []string
@@ -303,6 +318,8 @@ func TestUpRefusesABadPromptBeforeAnySideEffect(t *testing.T) {
 		"two arguments":       {[]string{"am", "--", "--model", "opus"}, "one prompt"},
 		"empty":               {[]string{"am", "--", ""}, "empty"},
 		"blank":               {[]string{"am", "--", " \n"}, "empty"},
+		"claude subcommand":   {[]string{"am", "--", "setup-token"}, "more than one word"},
+		"near a subcommand":   {[]string{"am", "--", "Mcp"}, "more than one word"},
 		"two nests":           {[]string{"am", "dg", "--", "do it"}, "one nest before"},
 		"no dash":             {[]string{"am", "do it"}, "den up am -- "},
 		"detach":              {[]string{"am", "--detach", "--", "do it"}, "--detach"},

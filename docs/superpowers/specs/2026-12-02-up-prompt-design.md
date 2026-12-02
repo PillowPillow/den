@@ -33,3 +33,5 @@ session reste interactive : l'humain reprend la main dans l'onglet.
 - Claude reçoit `-- <prompt>` après les `--add-dir` (mesuré : `--add-dir` avale un prompt nu).
 - Le prompt vaut pour cet attachement : ni dans l'enregistrement, ni dans `configHash`.
 - Sur une instance vivante, le prompt ouvre une nouvelle session Claude à côté des autres.
+- Ajout de la revue de code (2026-12-02) : un prompt d'un seul mot (lettres et `-`) est refusé, car claude peut
+  le lire comme une de ses sous-commandes.
