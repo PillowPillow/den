@@ -54,10 +54,13 @@ Optional repos are described in [den-yaml.md](den-yaml.md#optional-repos).
 den up api -w fix-login -- "Fix the login test, then run the suite"
 ```
 
-Claude opens as usual and submits the prompt at once. den passes it as you typed it, several lines,
-quotes and a leading `-` included. The prompt is for this attach only: den does not keep it. On an
+Claude opens as usual and submits the prompt at once. den passes it as your shell gives it, several
+lines, quotes and a leading `-` included. Inside double quotes your shell expands `$` and runs, on the
+host, what is between backticks: use single quotes for those. The prompt is for this attach only: den
+does not keep it. Run `den up` without it to attach again, or Claude gets it a second time. On an
 instance that already runs, it opens a new Claude session. If Claude shows a first-run question, the
-prompt does not run while that question is open. den refuses an empty prompt, more than one argument
+prompt does not run while that question is open. den refuses an empty prompt, a prompt of one plain
+word (Claude would run `update` or `mcp` as its own command; `/review` passes), more than one argument
 after `--`, and a prompt with `--detach`, which starts no Claude session.
 
 Without a nest name, `den up` fails and lists the nests it can see.
