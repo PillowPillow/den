@@ -228,7 +228,7 @@ The manual path below stays available.
 
 | Command | What it does |
 |---|---|
-| `den up <nest> [-w <branch>]` | create the instance if needed, then attach Claude |
+| `den up <nest> [-w <branch>] [-- <prompt>]` | create the instance if needed, then attach Claude, with a first prompt if you give one |
 | `den exec <nest> -- <cmd>` | create the instance if needed, run one command, return its exit code |
 | `den shell [<instance>]` | open `bash -l` in an instance |
 | `den ls` | list the instances den created and the state of their VM |

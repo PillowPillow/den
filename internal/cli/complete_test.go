@@ -200,6 +200,15 @@ func TestCompletionOffersNoFileForTheCommandOfDenExec(t *testing.T) {
 	}
 }
 
+func TestCompletionOffersNothingForThePromptOfDenUp(t *testing.T) {
+	f := newUpFixture(t)
+	f.project(t, [2]string{"am", "repos: [{path: /x}]"})
+	got, directive := f.complete(t, "up", "am", "--", "")
+	if len(got) != 0 || directive != noFileComp {
+		t.Errorf("candidates %q, directive %q: want none and %q", got, directive, noFileComp)
+	}
+}
+
 func TestCompletionOffersNoFileForAVMWorkdir(t *testing.T) {
 	for _, command := range []string{"up", "exec", "shell"} {
 		t.Run(command, func(t *testing.T) {
