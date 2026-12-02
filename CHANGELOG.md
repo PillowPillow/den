@@ -7,6 +7,19 @@ release with `/release`.
 Lines describe what changed for someone using den. The commit history is in the repo; it is
 not repeated here.
 
+## v2.7.0 — 2026-12-02
+
+### Added
+- `den up <nest> -- "<prompt>"` opens Claude with a first prompt already submitted. den passes the prompt as
+  your shell gives it, several lines, quotes and a leading `-` included, with or without `add_dirs`, and does
+  not keep it: the next `den up` starts without one. On a running instance it opens a new Claude session.
+- `den up` refuses, before it changes anything, an empty prompt, more than one argument after `--`, a prompt of
+  one plain word (Claude can run `update` or `mcp` as its own command), and a prompt with `--detach`, which
+  starts no Claude session and would lose it.
+
+### Changed
+- `den up <nest> --` with nothing after `--` is refused as an empty prompt; it used to start Claude.
+
 ## v2.6.1 — 2026-11-26
 
 ### Fixed
