@@ -31,4 +31,5 @@ type Options struct {
 	Selection nest.Selection
 	NoInput   bool   // den exec
 	Workdir   string // --workdir override, VM path, passed verbatim
+	Prompt    string // den up: Claude's first prompt, for this attach only; empty for none
 }

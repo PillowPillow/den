@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -17,10 +18,11 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 		detach bool
 	)
 	cmd := &cobra.Command{
-		Use:   "up <nest> [-w <branch>] [--only a,b | --without a,b | -i] [--repo <path>]... [--workdir <vm path>] [--detach]",
+		Use:   "up <nest> [-w <branch>] [--only a,b | --without a,b | -i] [--repo <path>]... [--workdir <vm path>] [--detach] [-- <prompt>]",
 		Short: "Create a nest's instance if needed, then run Claude in it",
-		// MaximumNArgs, not ExactArgs: a missing nest gets the list of nests, not cobra's usage line.
-		Args:              cobra.MaximumNArgs(1),
+		// ArbitraryArgs: a missing nest gets the list of nests, and a misplaced prompt gets the line to
+		// run, not cobra's usage line.
+		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeNest(deps, denHome),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if o.Selection.Interactive && !deps.IsTTY() {
@@ -34,14 +36,36 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("reading the current directory: %w", err)
 			}
-			if len(args) == 0 {
+			names, after, dashed := args, []string(nil), false
+			if dash := cmd.ArgsLenAtDash(); dash >= 0 {
+				names, after, dashed = args[:dash], args[dash:], true
+			}
+			if len(names) == 0 {
 				seen, err := nest.Visible(home, cwd)
 				if err != nil {
 					return err
 				}
 				return fmt.Errorf("den up needs a nest; %s — run `den up <nest>`", seen)
 			}
-			o.Nest = args[0]
+			if len(names) > 1 {
+				return fmt.Errorf("den up takes one nest, got %d arguments — to give Claude a first prompt, run `den up %s -- \"<prompt>\"`", len(names), names[0])
+			}
+			o.Nest = names[0]
+			if dashed {
+				// One argument, refused otherwise: den joins nothing, so the prompt reaches Claude as
+				// typed, and no flag of claude's gets in, which could undo the kit's own.
+				if len(after) != 1 {
+					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — quote it: `den up %s -- \"<prompt>\"`", len(after), o.Nest)
+				}
+				if strings.TrimSpace(after[0]) == "" {
+					return fmt.Errorf("the prompt after `--` is empty — run `den up %s` to start Claude without one", o.Nest)
+				}
+				// --detach starts the VM and no Claude: the prompt would be lost without a word.
+				if detach {
+					return errors.New("--detach starts no Claude session to give the prompt to: drop --detach or the prompt")
+				}
+				o.Prompt = after[0]
+			}
 			d := instance.Deps{
 				Sbx: deps.Sbx, Git: deps.Git, Prompt: deps.Prompt, DenHome: home, Cwd: cwd,
 				Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(), Agent: deps.Agent, IsTTY: deps.IsTTY,

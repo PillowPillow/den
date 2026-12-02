@@ -366,19 +366,28 @@ func WriteGenFile(name string, content []byte) error {
 // The arguments go after sbx run's `--`, which appends them to the kit entrypoint: the entrypoint
 // itself never passed one (P15). Without the variable, --add-dir loads a folder's skills but not
 // its CLAUDE.md; it rides on this run, not in the kit's environment block, which auto_trust: false drops.
-func Attach(ctx context.Context, d Deps, r registry.Record, workdir string, addDirs bool) error {
+// A prompt follows a `--` of its own, whatever comes before it (P18): claude's --add-dir takes every
+// argument up to the next flag, so a bare prompt would become one more folder, and a prompt that
+// starts with `-`, a Markdown list for one, would be read as a flag.
+func Attach(ctx context.Context, d Deps, r registry.Record, workdir string, addDirs bool, prompt string) error {
 	start := startOf(r, workdir)
 	args := []string{"run", "--name", r.Instance, "--workdir", start}
-	var dirs []string
+	var agent []string
 	if addDirs {
 		for _, repo := range r.Repos {
 			if _, held := relUnder(start, repo.Target); !held {
-				dirs = append(dirs, "--add-dir", repo.Target)
+				agent = append(agent, "--add-dir", repo.Target)
 			}
 		}
 	}
-	if len(dirs) > 0 {
-		args = append(append(args, "-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1", "--"), dirs...)
+	if len(agent) > 0 {
+		args = append(args, "-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
+	}
+	if prompt != "" {
+		agent = append(agent, "--", prompt)
+	}
+	if len(agent) > 0 {
+		args = append(append(args, "--"), agent...)
 	}
 	return d.Sbx.Attach(ctx, args...)
 }
@@ -452,7 +461,7 @@ func Up(ctx context.Context, d Deps, o Options, detach bool) error {
 	if detach {
 		err = startDetached(ctx, d, p, rec.Instance)
 	} else {
-		err = Attach(ctx, d, rec, p.Workdir, p.Resolved.AddDirs)
+		err = Attach(ctx, d, rec, p.Workdir, p.Resolved.AddDirs, o.Prompt)
 	}
 	if err != nil && p.State != Live {
 		return fmt.Errorf("%w%s", err, imageHint(p))
