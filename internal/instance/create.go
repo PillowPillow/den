@@ -389,7 +389,15 @@ func Attach(ctx context.Context, d Deps, r registry.Record, workdir string, addD
 	if len(agent) > 0 {
 		args = append(append(args, "--"), agent...)
 	}
-	return d.Sbx.Attach(ctx, args...)
+	err := d.Sbx.Attach(ctx, args...)
+	// ExecError renders its argv: a prompt of several lines would bury the cause den prints last.
+	var failed *sbx.ExecError
+	if prompt != "" && errors.As(err, &failed) {
+		shown := *failed
+		shown.Args = append(slices.Clone(args[:len(args)-1]), "<prompt>")
+		return &shown
+	}
+	return err
 }
 
 func startOf(r registry.Record, workdir string) string {

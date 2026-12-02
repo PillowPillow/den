@@ -47,18 +47,21 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 				}
 				return fmt.Errorf("den up needs a nest; %s — run `den up <nest>`", seen)
 			}
+			if len(names) > 1 && dashed {
+				return fmt.Errorf("den up takes one nest before `--`, got %d arguments — run `den up <nest> -- \"<prompt>\"`", len(names))
+			}
 			if len(names) > 1 {
 				return fmt.Errorf("den up takes one nest, got %d arguments — to give Claude a first prompt, run `den up %s -- \"<prompt>\"`", len(names), names[0])
 			}
 			o.Nest = names[0]
 			if dashed {
+				if len(after) == 0 || (len(after) == 1 && strings.TrimSpace(after[0]) == "") {
+					return fmt.Errorf("the prompt after `--` is empty — run `den up %s` to start Claude without one", o.Nest)
+				}
 				// One argument, refused otherwise: den joins nothing, so the prompt reaches Claude as
 				// typed, and no flag of claude's gets in, which could undo the kit's own.
-				if len(after) != 1 {
-					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — quote it: `den up %s -- \"<prompt>\"`", len(after), o.Nest)
-				}
-				if strings.TrimSpace(after[0]) == "" {
-					return fmt.Errorf("the prompt after `--` is empty — run `den up %s` to start Claude without one", o.Nest)
+				if len(after) > 1 {
+					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den up %s -- \"<prompt>\"`", len(after), o.Nest)
 				}
 				// --detach starts the VM and no Claude: the prompt would be lost without a word.
 				if detach {

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -249,6 +250,20 @@ func TestUpPassesThePromptUnchangedAfterASecondDash(t *testing.T) {
 	}
 }
 
+func TestUpLeavesThePromptOutOfAFailedAttach(t *testing.T) {
+	f := newUpFixture(t)
+	f.liveAm(t, "stale")
+	cause := errors.New("exit status 1")
+	f.fake.AttachErr = &sbx.ExecError{Bin: "sbx", Args: []string{"run", "--", "--", "do it"}, Err: cause}
+	err := f.up("am", "--", "do it")
+	if !errors.Is(err, cause) {
+		t.Fatalf("error %v, want one wrapping %v", err, cause)
+	}
+	if want := "sbx run --name am --workdir /h/dev/am-backend -- -- <prompt>: exit status 1"; err.Error() != want {
+		t.Errorf("error %q, want %q", err, want)
+	}
+}
+
 func TestUpPutsThePromptAfterTheAddDirs(t *testing.T) {
 	f := newUpFixture(t)
 	api, web := f.dir(t, "api"), f.dir(t, "web")
@@ -283,11 +298,12 @@ func TestUpRefusesABadPromptBeforeAnySideEffect(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no prompt":           {[]string{"am", "--"}, "one prompt"},
+		"no prompt":           {[]string{"am", "--"}, "empty"},
+		"options after":       {[]string{"am", "--", "do it", "--detach"}, "options before"},
 		"two arguments":       {[]string{"am", "--", "--model", "opus"}, "one prompt"},
 		"empty":               {[]string{"am", "--", ""}, "empty"},
 		"blank":               {[]string{"am", "--", " \n"}, "empty"},
-		"two nests":           {[]string{"am", "dg", "--", "do it"}, "one nest"},
+		"two nests":           {[]string{"am", "dg", "--", "do it"}, "one nest before"},
 		"no dash":             {[]string{"am", "do it"}, "den up am -- "},
 		"detach":              {[]string{"am", "--detach", "--", "do it"}, "--detach"},
 		"prompt without nest": {[]string{"--", "do it"}, "den up <nest>"},
