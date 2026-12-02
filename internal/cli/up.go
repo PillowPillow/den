@@ -51,32 +51,39 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return fmt.Errorf("den up needs a nest; %s — run `den up <nest>`", seen)
+				remedy := "den up <nest>"
+				if dashed {
+					remedy = "den up <nest> [options] -- \"<prompt>\""
+				}
+				return fmt.Errorf("den up needs a nest; %s — run `%s`", seen, remedy)
 			}
+			// The remedies below say [options]: run as printed without the -w typed here, they would give the
+			// prompt to the instance of the main checkout.
 			if len(names) > 1 && dashed {
-				return fmt.Errorf("den up takes one nest before `--`, got %d arguments — run `den up <nest> -- \"<prompt>\"`", len(names))
+				return fmt.Errorf("den up takes one nest before `--`, got %d arguments — run `den up <nest> [options] -- \"<prompt>\"`", len(names))
 			}
 			if len(names) > 1 {
-				return fmt.Errorf("den up takes one nest, got %d arguments — to give Claude a first prompt, run `den up %s -- \"<prompt>\"`", len(names), names[0])
+				return fmt.Errorf("den up takes one nest, got %d arguments — to give Claude a first prompt, run `den up %s [options] -- \"<prompt>\"`", len(names), names[0])
 			}
 			o.Nest = names[0]
 			if dashed {
+				// --detach starts the VM and no Claude: the prompt would be lost without a word. First, since
+				// no rewording of the prompt would pass.
+				if detach {
+					return errors.New("--detach starts no Claude session to give the prompt to: drop --detach or the prompt")
+				}
 				if len(after) == 0 || (len(after) == 1 && strings.TrimSpace(after[0]) == "") {
-					return fmt.Errorf("the prompt after `--` is empty — run `den up %s` to start Claude without one", o.Nest)
+					return errors.New("the prompt after `--` is empty — drop `--` and what follows it to start Claude without one")
 				}
 				// One argument, refused otherwise: den joins nothing, so the prompt reaches Claude as
 				// typed, and no flag of claude's gets in, which could undo the kit's own.
 				if len(after) > 1 {
-					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den up %s -- \"<prompt>\"`", len(after), o.Nest)
+					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den up %s [options] -- \"<prompt>\"`", len(after), o.Nest)
 				}
 				// Even after `--`, claude runs a prompt that is a subcommand's name (`update`, `mcp`), and exits
 				// on one close to it (`Mcp`). Refused, not padded with a space: den alters no prompt.
 				if bareWord.MatchString(after[0]) {
 					return fmt.Errorf("claude can read the one-word prompt %q as one of its own commands — write more than one word", after[0])
-				}
-				// --detach starts the VM and no Claude: the prompt would be lost without a word.
-				if detach {
-					return errors.New("--detach starts no Claude session to give the prompt to: drop --detach or the prompt")
 				}
 				o.Prompt = after[0]
 			}
