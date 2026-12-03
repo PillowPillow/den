@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `den` is a Go CLI that drives `sbx` microVM sandboxes (V2, module `github.com/PillowPillow/den/v2`): it resolves a **nest**
 from a `den.yaml`, generates the `sbxenv.yaml` files `sbx env create` reads, runs Claude Code in the
 VM through a `den-claude` agent kit, and records what it created so `den rm` can undo exactly that.
-Eight commands: `up`, `exec`, `shell`, `ls`, `rm`, `build`, `scan`, `version`. `~/.den/` is the single
+Nine commands: `up`, `exec`, `task`, `shell`, `ls`, `rm`, `build`, `scan`, `version`. `~/.den/` is the single
 source of truth; `DEN_HOME` / `--den-home` redirects it, which is what makes the whole suite
 hermetic. The sbx floor is **v0.54.0** (`sbx.MinVersion`), checked once by `up`, `exec` and `build`
 before their first side effect.
@@ -114,7 +114,7 @@ files, or a detached HEAD holding commits no ref contains, unless `--force`. A f
 back the worktrees that call made, without force.
 
 **Every system access is injected through `cli.Deps`** (`internal/cli/root.go`): one `sbx.Runner`
-shared by all commands, plus `Git`, `Hub` (`hub.Catalog`, Docker Hub's official images), `Agent` (`sshagent.Probe`, runs `ssh-add -l`), `Prompt`, `IsTTY`, `Getwd`, `Out`, `Err`. Hard-wiring any of them
+shared by all commands, plus `Git`, `Hub` (`hub.Catalog`, Docker Hub's official images), `Agent` (`sshagent.Probe`, runs `ssh-add -l`), `Prompt`, `IsTTY`, `Getwd`, `NewSessionID`, `Out`, `Err`. Hard-wiring any of them
 breaks the suite's hermeticity. Read helpers (`sbx.Ls`, `Templates`, `Version`, `PolicyRules`, `SSHForwarding`) keep sbx's plain
 argv; `env create`, `env rm`, `rm`, `exec` and `port ls` get `--no-input`; `den build`'s `stop` and
 `template save` do not, nor do interactive attaches.

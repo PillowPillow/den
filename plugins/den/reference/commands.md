@@ -1,12 +1,13 @@
 # Commands
 
-den has eight commands. Every command takes `--den-home <dir>` (or `$DEN_HOME`) to use another den
+den has nine commands. Every command takes `--den-home <dir>` (or `$DEN_HOME`) to use another den
 home (the folder that holds den's config and state) than `~/.den`.
 
 | Command | What it does |
 |---|---|
 | [`den up <nest>`](#den-up) | create the nest's instance if needed, then run Claude in it, with a first prompt if you give one |
 | [`den exec <nest> -- <cmd>`](#den-exec) | create the instance if needed, run one command, return its exit code |
+| [`den task <nest> -- "<prompt>"`](#den-task) | run Claude on one prompt without a terminal, create the instance if needed and remove it after if den created it |
 | [`den shell [<instance>]`](#den-shell) | open a `bash -l` shell in an existing instance |
 | [`den ls`](#den-ls) | list the instances den created |
 | [`den rm <instance>`](#den-rm) | remove an instance: its VM, the worktrees den made, its files |
@@ -115,6 +116,75 @@ den exec demo -- cat package.json > package.copy.json
 
 When den itself fails (a refusal, an sbx error), the exit code is 1, the same as a command that
 exits 1: read stderr to tell them apart.
+
+## `den task`
+
+```bash
+den task <nest> [-w <branch>] [--only a,b | --without a,b] [--repo <path>]... [--workdir <vm path>] [--json] -- "<prompt>"
+```
+
+Runs Claude headless (`claude --dangerously-skip-permissions -p`) in the nest's VM on one prompt, with
+no terminal, and returns Claude's exit code. The `--` and the prompt are required, and the prompt
+follows the rules of [`den up`'s first prompt](#den-up): one argument, a one-word prompt that
+Claude could read as a command is refused, never recorded. `den task` never asks a question (`-i` is
+refused: use `--only` or `--without`). It writes its own messages to stderr, so stdout carries only
+Claude's output. The kit's settings apply as they do to `den up`, and `add_dirs` works the same.
+
+```bash
+den task demo -- "Run the tests and say which ones fail"
+den task demo -w feature/123 --json -- "Summarize the diff" > result.json
+```
+
+What den does at the end depends on the instance it found, whatever Claude's exit status:
+
+| Found | den does |
+|---|---|
+| no record and no VM | creates the instance, runs Claude, then removes it like `den rm` without `--force` |
+| a VM (running or stopped) | runs Claude and leaves the instance |
+| a record without a VM | recreates the VM, runs Claude and keeps it: the record was there before the call |
+
+Before removing an instance it created, den asks the VM for any other Claude (`pgrep -x claude`): a
+second session attached meanwhile must not lose its VM. Only the answer "no such process" removes. The
+removal never forces, so a worktree with changes keeps everything. In every other case den keeps the
+instance and says why on stderr, and Claude's exit status stays the exit status:
+
+- `warning: kept <instance>: another Claude runs in it — run `den rm <instance>` when it ends`
+- `warning: kept <instance>: cannot tell whether another Claude runs in it (<error>) — run `den rm <instance>``
+- `warning: kept <instance>: <reason of the refused removal>`, which names the files and the remedy.
+
+A race remains: a Claude started between the check and the removal is not seen.
+
+**`--json`** adds `--output-format json`, so the caller can tell a result of Claude from a failure of
+den or sbx. The keys of the result are unverified.
+
+**Exit status.** Claude's own status when it is above 0; 1 when den fails (a refusal, an sbx error), the
+same as a Claude that exits 1, so read stderr to tell them apart without `--json`; 125 when sbx cannot
+execute (a missing sandbox, measured). Whether `sbx exec` itself can exit 1 on its own failures is
+unverified: if it can, the check then answers 1 and den removes the instance.
+
+**Ctrl-C and SIGTERM.** den kills the Claude of this call in the VM, by the session id it drew for the
+call (`pkill -f <session id>`, on an existing instance too), waits up to 5 seconds for it to end when it
+created the instance, then applies the rules above. If it did not stop, the instance stays:
+`warning: kept <instance>: its Claude did not stop — run `den rm <instance>``. Cleanup is bounded to
+2 minutes. A `SIGKILL` of den runs no cleanup and leaves the VM.
+
+**Known limits, not handled.**
+
+- A `den task` that fails or is interrupted while it creates the instance leaves its record, and perhaps
+  a VM. The next `den task` finds it Recorded or Live and keeps it: remove it with `den rm <instance>`.
+- Two `den task` runs on the same nest at once, without `-w`, can both create the same instance.
+- Code Mode is off: under `-p` Claude Code turns it on only when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`
+  is in the `env` block of `--settings` (read in the 2.1.334 binary, not run), and den passes no `--settings`.
+
+**Unverified** (not measured in a VM yet):
+
+- Whether `pgrep -x claude` matches both a Claude started by `sbx exec` and an attached one. One
+  measure: in a live VM an attached `claude -r` had the process name `claude`, and `pgrep -x claude`
+  returned 0.
+- Whether Claude survives a killed `sbx exec`.
+- Whether `claude -p` waits on an open stdin (den forwards its own).
+- Claude's exit status for an invalid model.
+- Whether `pgrep -f <session id>` through `sbx exec` matches a wrapper process.
 
 ## `den shell`
 
