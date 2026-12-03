@@ -213,6 +213,27 @@ func TestFinishTaskKeepsTheInstanceWhenItsClaudeDoesNotStop(t *testing.T) {
 	}
 }
 
+func TestFinishTaskKeepsTheInstanceWhenItCannotTellWhetherItsClaudeStopped(t *testing.T) {
+	shortenStop(t)
+	f := newFixture(t)
+	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -f id-1"] = sbx.Response{Err: exitStatus(125)}
+	var stderr bytes.Buffer
+	d := f.deps()
+	d.Err = &stderr
+
+	finishTask(canceled(), d, rec.Instance, "id-1", true, true)
+
+	if f.removedVM() {
+		t.Errorf("the VM went: %v", f.fake.Calls)
+	}
+	mustExist(t, recordPath(t, f.home, rec.Instance))
+	got := stderr.String()
+	if !strings.Contains(got, "cannot tell whether its Claude stopped") || strings.Contains(got, "did not stop") {
+		t.Errorf("stderr %q, want cannot tell whether its Claude stopped", got)
+	}
+}
+
 func TestFinishTaskSendsNoKillWhenNotInterrupted(t *testing.T) {
 	fake := &sbx.Fake{Default: sbx.Response{Err: exitStatus(1)}}
 	d := Deps{Sbx: fake, Out: io.Discard, Err: io.Discard}

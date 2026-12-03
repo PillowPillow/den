@@ -152,8 +152,8 @@ sbx failure that itself exits 1 keeps the instance rather than passing for "no C
 changes keeps everything. In every other case den keeps the instance and says why on stderr, and
 Claude's exit status stays the exit status:
 
-- `warning: kept <instance>: another Claude runs in it — run `den rm <instance>` when it ends`
-- `warning: kept <instance>: cannot tell whether another Claude runs in it (<error>) — run `den rm <instance>``
+- ``warning: kept <instance>: another Claude runs in it — run `den rm <instance>` when it ends``
+- `` warning: kept <instance>: cannot tell whether another Claude runs in it (<error>) — run `den rm <instance>` ``
 - `warning: kept <instance>: <reason of the refused removal>`, which names the files and the remedy.
 
 A race remains: a Claude started between the check and the removal is not seen.
@@ -181,10 +181,15 @@ on an existing instance too; Claude and its child processes end within about a s
 waits up to 5 seconds for it to end when it created the instance (`pgrep -f <session id>` until it
 answers 1: no wrapper process matches its own pattern, measured), then applies the rules above. If it
 did not stop, the instance stays:
-`warning: kept <instance>: its Claude did not stop — run `den rm <instance>``. Cleanup is bounded to
+`` warning: kept <instance>: its Claude did not stop — run `den rm <instance>` ``; if the check itself
+fails (the VM gone, sbx failing), it stays with
+`` warning: kept <instance>: cannot tell whether its Claude stopped (<error>) — run `den rm <instance>` ``.
+Cleanup is bounded to
 2 minutes. den then exits 1 with the interrupted `sbx exec` error on stderr, the prompt hidden
 (`den: sbx --no-input exec … --session-id <uuid> -- <prompt>: interrupted (canceled): signal: killed`).
-A `SIGKILL` of den runs no cleanup and leaves the VM.
+A `SIGKILL` of den runs no cleanup and leaves the VM. An `sbx exec` that ends with no exit status while den
+runs (killed by a signal, or a closed stdout under `| head`) gets the same kill and wait, since its Claude
+can survive it too; den then exits 1 with that error.
 
 **Known limits, not handled.**
 
