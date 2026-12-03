@@ -158,8 +158,8 @@ Claude's exit status stays the exit status:
 
 A race remains: a Claude started between the check and the removal is not seen.
 
-Each run leaves its transcript in `sessions/<instance>/` under the den home, which `den rm` keeps, so a
-later run on the nest prints `<instance> loads the sessions kept in <dir>` on stderr.
+Unless `sessions: false`, each run leaves its transcript in `sessions/<instance>/` under the den home, which
+`den rm` keeps, so a later run on the nest prints `<instance> loads the sessions kept in <dir>` on stderr.
 
 **`--json`** adds `--output-format json`, so the caller can tell a result of Claude from a failure of
 den or sbx. Claude prints one object; measured on 2026-12-03 with Claude Code 2.1.325, its keys include
@@ -178,15 +178,18 @@ a Claude that exits 1, so read stderr to tell them apart without `--json`; 125 w
 **Ctrl-C and SIGTERM.** A Claude in the VM survives the end of the local `sbx exec` (measured), so den
 kills the Claude of this call in the VM, by the session id it drew for the call (`pkill -f <session id>`,
 on an existing instance too; Claude and its child processes end within about a second, measured),
-waits up to 5 seconds for it to end when it created the instance (`pgrep -f <session id>` until it
-answers 1: no wrapper process matches its own pattern, measured), then applies the rules above. If it
+waits up to 5 seconds for it to end when it created the instance (`pgrep -c -f <session id>` until it
+answers 1 with the count `0`, as in the check above; no wrapper process matches its own pattern,
+measured), then applies the rules above. If it
 did not stop, the instance stays:
 `` warning: kept <instance>: its Claude did not stop — run `den rm <instance>` ``; if the check itself
 fails (the VM gone, sbx failing), it stays with
 `` warning: kept <instance>: cannot tell whether its Claude stopped (<error>) — run `den rm <instance>` ``.
 Cleanup is bounded to
 2 minutes. den then exits 1 with the interrupted `sbx exec` error on stderr, the prompt hidden
-(`den: sbx --no-input exec … --session-id <uuid> -- <prompt>: interrupted (canceled): signal: killed`).
+(`den: sbx --no-input exec … --session-id <uuid> -- <prompt>: interrupted (canceled): signal: killed`),
+also when sbx exits on its own with a status of its own (130, say) before den kills it: that status
+answers the signal, so den never returns it as Claude's.
 A `SIGKILL` of den runs no cleanup and leaves the VM. An `sbx exec` that ends with no exit status while den
 runs (killed by a signal, or a closed stdout under `| head`) gets the same kill and wait, since its Claude
 can survive it too; den then exits 1 with that error.

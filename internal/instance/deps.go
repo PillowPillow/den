@@ -1,4 +1,4 @@
-// Package instance runs the sequence behind `den up` and `den exec`: prepare
+// Package instance runs the sequence behind `den up`, `den exec` and `den task`: prepare
 // an instance from its nest, refusing before any side effect, then create it.
 package instance
 
