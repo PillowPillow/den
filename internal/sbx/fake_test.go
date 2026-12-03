@@ -207,3 +207,16 @@ func TestExecRunSensitiveRedactsTheErrorArgv(t *testing.T) {
 		t.Errorf("error = %q, expected the redacted marker", err.Error())
 	}
 }
+
+func TestFakeRunPopsQueuedResponsesFirst(t *testing.T) {
+	first, second, last := errors.New("first"), errors.New("second"), errors.New("last")
+	f := &Fake{
+		Queued:    map[string][]Response{"exec am": {{Err: first}, {Err: second}}},
+		Responses: map[string]Response{"exec am": {Err: last}},
+	}
+	for _, want := range []error{first, second, last} {
+		if _, err := f.Run(context.Background(), "exec", "am"); !errors.Is(err, want) {
+			t.Errorf("err = %v, want %v", err, want)
+		}
+	}
+}
