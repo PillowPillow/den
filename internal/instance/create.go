@@ -371,18 +371,8 @@ func WriteGenFile(name string, content []byte) error {
 // starts with `-`, a Markdown list for one, would be read as a flag.
 func Attach(ctx context.Context, d Deps, r registry.Record, workdir string, addDirs bool, prompt string) error {
 	start := startOf(r, workdir)
-	args := []string{"run", "--name", r.Instance, "--workdir", start}
-	var agent []string
-	if addDirs {
-		for _, repo := range r.Repos {
-			if _, held := relUnder(start, repo.Target); !held {
-				agent = append(agent, "--add-dir", repo.Target)
-			}
-		}
-	}
-	if len(agent) > 0 {
-		args = append(args, "-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
-	}
+	env, agent := addDirArgs(r, start, addDirs)
+	args := append([]string{"run", "--name", r.Instance, "--workdir", start}, env...)
 	if prompt != "" {
 		agent = append(agent, "--", prompt)
 	}
@@ -390,14 +380,41 @@ func Attach(ctx context.Context, d Deps, r registry.Record, workdir string, addD
 		args = append(append(args, "--"), agent...)
 	}
 	err := d.Sbx.Attach(ctx, args...)
-	// ExecError renders its argv: a prompt of several lines would bury the cause den prints last.
-	var failed *sbx.ExecError
-	if prompt != "" && errors.As(err, &failed) {
-		shown := *failed
-		shown.Args = append(slices.Clone(args[:len(args)-1]), "<prompt>")
-		return &shown
+	if prompt == "" {
+		return err
 	}
-	return err
+	return hidePrompt(err, args)
+}
+
+// addDirArgs returns, with addDirs, an --add-dir for every recorded repo that neither is nor holds
+// start, and the sbx -e that makes claude load their CLAUDE.md, only when there is one (P17). Attach
+// and Task share it so den up and den task never differ on it.
+func addDirArgs(r registry.Record, start string, addDirs bool) (env, dirs []string) {
+	if !addDirs {
+		return nil, nil
+	}
+	for _, repo := range r.Repos {
+		if _, held := relUnder(start, repo.Target); !held {
+			dirs = append(dirs, "--add-dir", repo.Target)
+		}
+	}
+	if len(dirs) > 0 {
+		env = []string{"-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1"}
+	}
+	return env, dirs
+}
+
+// hidePrompt shows an *sbx.ExecError of args, whose last element is the prompt, with `<prompt>` in
+// its place: ExecError renders its argv, and a prompt of several lines would bury the cause den
+// prints last (P18). Any other error comes back as is.
+func hidePrompt(err error, args []string) error {
+	var failed *sbx.ExecError
+	if !errors.As(err, &failed) {
+		return err
+	}
+	shown := *failed
+	shown.Args = append(slices.Clone(args[:len(args)-1]), "<prompt>")
+	return &shown
 }
 
 func startOf(r registry.Record, workdir string) string {
