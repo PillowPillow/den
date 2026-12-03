@@ -7,6 +7,20 @@ release with `/release`.
 Lines describe what changed for someone using den. The commit history is in the repo; it is
 not repeated here.
 
+## v2.8.0 — 2026-12-03
+
+### Added
+- `den task <nest> -- "<prompt>"` runs Claude headless (`claude -p`) in the nest's VM on one prompt, with no
+  terminal, and exits with Claude's status. Only Claude's output reaches stdout, den's messages go to stderr,
+  and `--json` makes the output one JSON object. It takes `-w`, `--only`, `--without`, `--repo` and
+  `--workdir`, never asks a question, and refuses the prompts `den up` refuses.
+- `den task` creates the instance if needed and removes it when Claude ends, as `den rm` without `--force`
+  does. It keeps the instance when another Claude runs in it, when a worktree holds changes, or when den found
+  the instance already there, and says on stderr which case kept it. Unless `sessions: false`, the transcript
+  stays in `sessions/<instance>/`.
+- Ctrl-C or SIGTERM on `den task` also stops this run's Claude in the VM, which outlives the local `sbx exec`,
+  then cleans up as above within 2 minutes; den then exits 1.
+
 ## v2.7.0 — 2026-12-02
 
 ### Added
