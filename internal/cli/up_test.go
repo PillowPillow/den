@@ -90,6 +90,7 @@ func (f *upFixture) up2(cmd string, args ...string) error {
 	root := NewRoot(Deps{
 		Sbx: f.fake, Prompt: f.prompt, Hub: f.hub, IsTTY: func() bool { return f.tty },
 		Getwd: func() (string, error) { return cwd, nil }, Out: &f.out, Err: &f.err,
+		NewSessionID: func() (string, error) { return testSessionID, nil },
 	})
 	root.SetArgs(append([]string{"--den-home", f.home, cmd}, args...))
 	return root.Execute()

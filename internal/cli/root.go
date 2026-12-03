@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/PillowPillow/den/v2/internal/hub"
+	"github.com/PillowPillow/den/v2/internal/instance"
 	"github.com/PillowPillow/den/v2/internal/prompt"
 	"github.com/PillowPillow/den/v2/internal/prompt/huhui"
 	"github.com/PillowPillow/den/v2/internal/sbx"
@@ -35,6 +36,8 @@ type Deps struct {
 	Getwd  func() (string, error)
 	Out    io.Writer
 	Err    io.Writer
+	// NewSessionID draws den task's session id: a test pins it to know the argv sbx gets.
+	NewSessionID func() (string, error)
 }
 
 // SystemDeps wires the real system accesses.
@@ -49,6 +52,8 @@ func SystemDeps() Deps {
 		Getwd:  os.Getwd,
 		Out:    os.Stdout,
 		Err:    os.Stderr,
+
+		NewSessionID: instance.NewSessionID,
 	}
 }
 
@@ -86,6 +91,7 @@ func NewRoot(deps Deps) *cobra.Command {
 	})
 	root.AddCommand(newUpCmd(deps, &denHome))
 	root.AddCommand(newExecCmd(deps, &denHome))
+	root.AddCommand(newTaskCmd(deps, &denHome))
 	root.AddCommand(newShellCmd(deps, &denHome))
 	root.AddCommand(newLsCmd(deps, &denHome))
 	root.AddCommand(newRmCmd(deps, &denHome))

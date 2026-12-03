@@ -18,6 +18,22 @@ import (
 // commands included.
 var bareWord = regexp.MustCompile(`^[A-Za-z][A-Za-z-]*$`)
 
+// checkPrompt returns the one prompt after `--`, which each caller has already refused when empty:
+// that refusal's remedy differs between den up and den task.
+func checkPrompt(command, nest string, after []string) (string, error) {
+	// One argument, refused otherwise: den joins nothing, so the prompt reaches Claude as
+	// typed, and no flag of claude's gets in, which could undo the kit's own.
+	if len(after) > 1 {
+		return "", fmt.Errorf("den %s takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den %s %s [options] -- \"<prompt>\"`", command, len(after), command, nest)
+	}
+	// Even after `--`, claude runs a prompt that is a subcommand's name (`update`, `mcp`), and exits
+	// on one close to it (`Mcp`). Refused, not padded with a space: den alters no prompt.
+	if bareWord.MatchString(after[0]) {
+		return "", fmt.Errorf("claude can read the one-word prompt %q as one of its own commands — write more than one word", after[0])
+	}
+	return after[0], nil
+}
+
 func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 	var (
 		o      instance.Options
@@ -75,17 +91,9 @@ func newUpCmd(deps Deps, denHome *string) *cobra.Command {
 				if len(after) == 0 || (len(after) == 1 && strings.TrimSpace(after[0]) == "") {
 					return errors.New("the prompt after `--` is empty — drop `--` and what follows it to start Claude without one")
 				}
-				// One argument, refused otherwise: den joins nothing, so the prompt reaches Claude as
-				// typed, and no flag of claude's gets in, which could undo the kit's own.
-				if len(after) > 1 {
-					return fmt.Errorf("den up takes one prompt after `--`, got %d arguments — put den's options before `--` and quote the prompt: `den up %s [options] -- \"<prompt>\"`", len(after), o.Nest)
+				if o.Prompt, err = checkPrompt("up", o.Nest, after); err != nil {
+					return err
 				}
-				// Even after `--`, claude runs a prompt that is a subcommand's name (`update`, `mcp`), and exits
-				// on one close to it (`Mcp`). Refused, not padded with a space: den alters no prompt.
-				if bareWord.MatchString(after[0]) {
-					return fmt.Errorf("claude can read the one-word prompt %q as one of its own commands — write more than one word", after[0])
-				}
-				o.Prompt = after[0]
 			}
 			d := instance.Deps{
 				Sbx: deps.Sbx, Git: deps.Git, Prompt: deps.Prompt, DenHome: home, Cwd: cwd,
