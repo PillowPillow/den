@@ -58,6 +58,13 @@ type Fake struct {
 	// when scripting Responses.
 	Responses map[string]Response
 
+	// Queued scripts a call whose answer changes over time (a process found,
+	// then gone), same key as Responses. Run pops the first response queued
+	// for its key before it reads Responses; once the queue is empty it falls
+	// back as usual. Unlike the other scripted fields it is mutated by Run,
+	// hence under mu.
+	Queued map[string][]Response
+
 	// Default is used when no Responses entry matches.
 	Default Response
 
@@ -86,10 +93,16 @@ type Fake struct {
 // caller that mutates the received result must not corrupt later calls that
 // fall back on the same Responses entry or on Default.
 func (f *Fake) Run(_ context.Context, args ...string) ([]byte, error) {
+	key := strings.Join(args, " ")
 	f.mu.Lock()
 	f.Calls = append(f.Calls, slices.Clone(args))
+	if q := f.Queued[key]; len(q) > 0 {
+		f.Queued[key] = q[1:]
+		f.mu.Unlock()
+		return slices.Clone(q[0].Output), q[0].Err
+	}
 	f.mu.Unlock()
-	if r, ok := f.Responses[strings.Join(args, " ")]; ok {
+	if r, ok := f.Responses[key]; ok {
 		return slices.Clone(r.Output), r.Err
 	}
 	return slices.Clone(f.Default.Output), f.Default.Err

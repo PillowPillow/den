@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"time"
 
 	"github.com/PillowPillow/den/v2/internal/registry"
 	"github.com/PillowPillow/den/v2/internal/sbx"
@@ -53,12 +54,15 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	}
 	args := taskArgs(rec, p.Workdir, p.Resolved.AddDirs, t)
 	err = d.Sbx.Pipe(ctx, args...)
-	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, false)
+	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, ctx.Err() != nil)
 	if code, ok := sbx.ExitCodeOf(err); ok && code > 0 {
 		return &sbx.ChildExit{Code: code}
 	}
 	return hidePrompt(err, args)
 }
+
+// stopPoll and stopBound pace the wait for an interrupted claude to end; variables so tests shorten them.
+var stopPoll, stopBound = 200 * time.Millisecond, 5 * time.Second
 
 // finishTask removes the instance when this call created it, whatever claude's status: an instance
 // den task found (Live, or Recorded and recreated) belongs to whoever made it, and stays. Before the
@@ -69,7 +73,25 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 // and one wrongly removed costs someone's session. The check and the removal still race a claude
 // started between them. Remove never forces, so a dirty worktree keeps everything and its refusal,
 // which names the files and the remedy, becomes a warning: claude's status stays the exit status.
+//
+// After a Ctrl-C or a SIGTERM (interrupted), ctx is already canceled, so every step runs on a copy
+// that ignores the cancellation; it carries a bound of its own because root's NotifyContext swallows
+// a second Ctrl-C until den returns, and a cleanup stuck on sbx would leave no way out. Killing the
+// local `sbx exec` does not reliably reach the claude it started in the VM, so den kills it there,
+// by its session id, which names this call's claude and no other (Live instance included: that claude
+// is still this call's). Its status is not read: 1 only means claude ended first. The Task 3 check
+// would then find the dying claude and keep the instance, so a created instance waits until
+// `pgrep -f <session>` answers 1; a bound reached or any other answer keeps it, as above.
 func finishTask(ctx context.Context, d Deps, instance, sessionID string, created, interrupted bool) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	if interrupted {
+		_, _ = d.Sbx.Run(ctx, "--no-input", "exec", instance, "pkill", "-f", sessionID)
+		if created && !sessionEnded(ctx, d, instance, sessionID) {
+			fmt.Fprintf(d.Err, "warning: kept %s: its Claude did not stop — run `den rm %s`\n", instance, instance)
+			return
+		}
+	}
 	if !created {
 		return
 	}
@@ -84,5 +106,25 @@ func finishTask(ctx context.Context, d Deps, instance, sessionID string, created
 	}
 	if err := Remove(ctx, d, instance, false); err != nil {
 		fmt.Fprintf(d.Err, "warning: kept %s: %v\n", instance, err)
+	}
+}
+
+// sessionEnded polls `pgrep -f <session>` every stopPoll until it answers 1, "no such process", for at
+// most stopBound; a match past the bound, any other status or ctx running out reports false.
+func sessionEnded(ctx context.Context, d Deps, instance, sessionID string) bool {
+	deadline := time.Now().Add(stopBound)
+	for {
+		_, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-f", sessionID)
+		if code, ok := sbx.ExitCodeOf(err); err != nil {
+			return ok && code == 1
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(stopPoll):
+		}
 	}
 }

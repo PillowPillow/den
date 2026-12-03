@@ -3,10 +3,12 @@ package instance
 import (
 	"bytes"
 	"context"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/PillowPillow/den/v2/internal/registry"
 	"github.com/PillowPillow/den/v2/internal/sbx"
@@ -74,5 +76,94 @@ func TestFinishTaskReportsARefusedRemoval(t *testing.T) {
 	mustExist(t, recordPath(t, f.home, rec.Instance), notes)
 	if got := stderr.String(); !strings.Contains(got, "warning: kept "+rec.Instance) || !strings.Contains(got, "notes.txt") {
 		t.Errorf("stderr %q, want the kept instance and notes.txt named", got)
+	}
+}
+
+func canceled() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
+func shortenStop(t *testing.T) {
+	t.Helper()
+	poll, bound := stopPoll, stopBound
+	stopPoll, stopBound = time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { stopPoll, stopBound = poll, bound })
+}
+
+func TestFinishTaskStopsThisSessionWhenInterrupted(t *testing.T) {
+	shortenStop(t)
+	fake := &sbx.Fake{}
+	d := Deps{Sbx: fake, Out: io.Discard, Err: io.Discard}
+
+	finishTask(canceled(), d, "am", "id-1", false, true)
+
+	if !fake.HasCalled("--no-input", "exec", "am", "pkill", "-f", "id-1") {
+		t.Errorf("no pkill of this session: %v", fake.Calls)
+	}
+	if fake.HasCalled("--no-input", "exec", "am", "pgrep", "-x", "claude") {
+		t.Errorf("checked for another Claude in an instance it did not create: %v", fake.Calls)
+	}
+}
+
+func TestFinishTaskWaitsForThisSessionToEndBeforeTheCheck(t *testing.T) {
+	shortenStop(t)
+	f := newFixture(t)
+	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+	pkill := "--no-input exec " + rec.Instance + " pkill -f id-1"
+	pgrep := "--no-input exec " + rec.Instance + " pgrep -f id-1"
+	check := "--no-input exec " + rec.Instance + " pgrep -x claude"
+	f.fake.Queued = map[string][]sbx.Response{pgrep: {{}, {Err: exitStatus(1)}}}
+	f.fake.Responses[check] = sbx.Response{Err: exitStatus(1)}
+
+	finishTask(canceled(), f.deps(), rec.Instance, "id-1", true, true)
+
+	var order []string
+	for _, c := range f.fake.Calls {
+		if k := strings.Join(c, " "); k == pkill || k == pgrep || k == check {
+			order = append(order, k)
+		}
+	}
+	if want := []string{pkill, pgrep, pgrep, check}; !slices.Equal(order, want) {
+		t.Errorf("order %q, want %q", order, want)
+	}
+	if !f.removedVM() {
+		t.Errorf("the VM stayed: %v", f.fake.Calls)
+	}
+	mustBeGone(t, recordPath(t, f.home, rec.Instance))
+}
+
+func TestFinishTaskKeepsTheInstanceWhenItsClaudeDoesNotStop(t *testing.T) {
+	shortenStop(t)
+	f := newFixture(t)
+	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -f id-1"] = sbx.Response{}
+	var stderr bytes.Buffer
+	d := f.deps()
+	d.Err = &stderr
+
+	finishTask(canceled(), d, rec.Instance, "id-1", true, true)
+
+	if f.fake.HasCalled("--no-input", "exec", rec.Instance, "pgrep", "-x", "claude") {
+		t.Errorf("checked for another Claude although this one did not stop: %v", f.fake.Calls)
+	}
+	if f.removedVM() {
+		t.Errorf("the VM went: %v", f.fake.Calls)
+	}
+	mustExist(t, recordPath(t, f.home, rec.Instance))
+	if got := stderr.String(); !strings.Contains(got, "did not stop") {
+		t.Errorf("stderr %q, want did not stop", got)
+	}
+}
+
+func TestFinishTaskSendsNoKillWhenNotInterrupted(t *testing.T) {
+	fake := &sbx.Fake{Default: sbx.Response{Err: exitStatus(1)}}
+	d := Deps{Sbx: fake, Out: io.Discard, Err: io.Discard}
+
+	finishTask(context.Background(), d, "am", "id-1", true, false)
+
+	if fake.HasCalled("--no-input", "exec", "am", "pkill") || fake.HasCalled("--no-input", "exec", "am", "pgrep", "-f") {
+		t.Errorf("killed or polled a session that was not interrupted: %v", fake.Calls)
 	}
 }
