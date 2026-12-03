@@ -247,7 +247,7 @@ func record(t *testing.T, home string, p *Plan) {
 
 func TestPrepareRefusesInteractiveWithNoInput(t *testing.T) {
 	f := newFixture(t)
-	prepareErr(t, f, Options{Nest: "am", NoInput: true, Selection: nest.Selection{Interactive: true}},
+	prepareErr(t, f, Options{Nest: "am", NoInput: "den exec", Selection: nest.Selection{Interactive: true}},
 		"-i cannot be used with den exec: it never asks")
 	if len(f.fake.Calls) != 0 {
 		t.Errorf("sbx calls %v, want none", f.fake.Calls)
@@ -1173,8 +1173,18 @@ func TestMissingKeyRefusesWithoutATerminal(t *testing.T) {
 func TestDenExecRefusesAMissingKey(t *testing.T) {
 	f := newFixture(t)
 	f.missingKey(t)
-	_, err := Prepare(context.Background(), f.ttyDeps(io.Discard), Options{Nest: "am", NoInput: true})
+	_, err := Prepare(context.Background(), f.ttyDeps(io.Discard), Options{Nest: "am", NoInput: "den exec"})
 	if err == nil || !strings.Contains(err.Error(), "den exec never asks") || len(f.prompt.Confirms) != 0 {
+		t.Fatalf("err %v, confirms %+v", err, f.prompt.Confirms)
+	}
+}
+
+func TestDenTaskRefusesAMissingKeyNamingDenTask(t *testing.T) {
+	f := newFixture(t)
+	f.missingKey(t)
+	err := Task(context.Background(), f.ttyDeps(io.Discard), Options{Nest: "am"},
+		TaskOptions{Prompt: "fix it", SessionID: "00000000-0000-4000-8000-000000000001"})
+	if err == nil || !strings.Contains(err.Error(), "den task never asks") || len(f.prompt.Confirms) != 0 {
 		t.Fatalf("err %v, confirms %+v", err, f.prompt.Confirms)
 	}
 }
