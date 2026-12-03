@@ -53,8 +53,36 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	}
 	args := taskArgs(rec, p.Workdir, p.Resolved.AddDirs, t)
 	err = d.Sbx.Pipe(ctx, args...)
+	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, false)
 	if code, ok := sbx.ExitCodeOf(err); ok && code > 0 {
 		return &sbx.ChildExit{Code: code}
 	}
 	return hidePrompt(err, args)
+}
+
+// finishTask removes the instance when this call created it, whatever claude's status: an instance
+// den task found (Live, or Recorded and recreated) belongs to whoever made it, and stays. Before the
+// removal it asks the VM for any other claude (`pgrep -x claude` matches the one of a `den up`
+// attach and of an `sbx exec` alike): a second session, attached while this one ran, must not lose
+// its VM. Only pgrep's status 1, "no such process", removes; a match or any other outcome (pgrep
+// missing, the VM gone, sbx failing) keeps the instance, since a VM wrongly kept costs a `den rm`
+// and one wrongly removed costs someone's session. The check and the removal still race a claude
+// started between them. Remove never forces, so a dirty worktree keeps everything and its refusal,
+// which names the files and the remedy, becomes a warning: claude's status stays the exit status.
+func finishTask(ctx context.Context, d Deps, instance, sessionID string, created, interrupted bool) {
+	if !created {
+		return
+	}
+	_, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-x", "claude")
+	switch code, ok := sbx.ExitCodeOf(err); {
+	case err == nil:
+		fmt.Fprintf(d.Err, "warning: kept %s: another Claude runs in it — run `den rm %s` when it ends\n", instance, instance)
+		return
+	case !ok || code != 1:
+		fmt.Fprintf(d.Err, "warning: kept %s: cannot tell whether another Claude runs in it (%v) — run `den rm %s`\n", instance, err, instance)
+		return
+	}
+	if err := Remove(ctx, d, instance, false); err != nil {
+		fmt.Fprintf(d.Err, "warning: kept %s: %v\n", instance, err)
+	}
 }
