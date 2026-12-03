@@ -111,8 +111,8 @@ var stopPoll, stopBound = 200 * time.Millisecond, 5 * time.Second
 // a second Ctrl-C until den returns, and a cleanup stuck on sbx would leave no way out. Killing the
 // local `sbx exec` does not reliably reach the claude it started in the VM, so den kills it there,
 // by its session id, which names this call's claude and no other (Live instance included: that claude
-// is still this call's). Its status is not read: 1 only means claude ended first. The Task 3 check
-// would then find the dying claude and keep the instance, so a created instance waits until
+// is still this call's). Its status is not read: 1 only means claude ended first. The `pgrep -c -x claude`
+// check would then find the dying claude and keep the instance, so a created instance waits until
 // `pgrep -f <session>` answers 1; a bound reached or any other answer keeps it, as above.
 func finishTask(ctx context.Context, d Deps, instance, sessionID string, created, interrupted bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
