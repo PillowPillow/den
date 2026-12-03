@@ -230,10 +230,12 @@ The manual path below stays available.
 |---|---|
 | `den up <nest> [-w <branch>] [-- <prompt>]` | create the instance if needed, then attach Claude, with a first prompt if you give one |
 | `den exec <nest> -- <cmd>` | create the instance if needed, run one command, return its exit code |
+| `den task <nest> -- "<prompt>"` | run Claude on one prompt without a terminal, create the instance if needed and remove it after if den created it |
 | `den shell [<instance>]` | open `bash -l` in an instance |
 | `den ls` | list the instances den created and the state of their VM |
 | `den rm <instance> [--force]` | remove an instance: its VM, the worktrees den made, its files |
 | `den build <template>` | build a template |
+| `den scan [folder]` | find the git clones under a folder and record where each origin is cloned |
 | `den version` | print den's version |
 
 Every option: [docs/commands.md](docs/commands.md).
