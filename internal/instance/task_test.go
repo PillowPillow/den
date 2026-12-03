@@ -38,7 +38,10 @@ func TestNewSessionIDIsAVersion4UUID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := NewSessionID()
+	b, err := NewSessionID()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(a) != 36 || a[14] != '4' || !slices.Contains([]byte("89ab"), a[19]) || a == b {
 		t.Errorf("ids %q %q", a, b)
 	}

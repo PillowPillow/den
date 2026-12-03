@@ -3,9 +3,7 @@ package instance
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/PillowPillow/den/v2/internal/registry"
 	"github.com/PillowPillow/den/v2/internal/sbx"
@@ -36,23 +34,12 @@ func NewSessionID() (string, error) {
 // the kit's settings apply as they do to den up.
 func taskArgs(r registry.Record, workdir string, addDirs bool, t TaskOptions) []string {
 	start := startOf(r, workdir)
-	args := []string{"--no-input", "exec", "-w", start}
-	claude := []string{"claude", "--dangerously-skip-permissions", "-p", "--session-id", t.SessionID}
+	env, dirs := addDirArgs(r, start, addDirs)
+	args := append(append([]string{"--no-input", "exec", "-w", start}, env...), r.Instance,
+		"claude", "--dangerously-skip-permissions", "-p", "--session-id", t.SessionID)
 	if t.JSON {
-		claude = append(claude, "--output-format", "json")
+		args = append(args, "--output-format", "json")
 	}
-	var dirs []string
-	if addDirs {
-		for _, repo := range r.Repos {
-			if _, held := relUnder(start, repo.Target); !held {
-				dirs = append(dirs, "--add-dir", repo.Target)
-			}
-		}
-	}
-	if len(dirs) > 0 {
-		args = append(args, "-e", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1")
-	}
-	args = append(append(args, r.Instance), claude...)
 	return append(append(args, dirs...), "--", t.Prompt)
 }
 
@@ -69,12 +56,5 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	if code, ok := sbx.ExitCodeOf(err); ok && code > 0 {
 		return &sbx.ChildExit{Code: code}
 	}
-	// ExecError renders its argv: a prompt of several lines would bury the cause den prints last.
-	var failed *sbx.ExecError
-	if errors.As(err, &failed) {
-		shown := *failed
-		shown.Args = append(slices.Clone(args[:len(args)-1]), "<prompt>")
-		return &shown
-	}
-	return err
+	return hidePrompt(err, args)
 }
