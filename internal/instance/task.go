@@ -86,7 +86,9 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	// An sbx exec that ends with no exit status (a signal, a closed stdout under `| head`) leaves this
 	// call's claude running in the VM as a Ctrl-C does, so it gets the same stop.
 	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, ctx.Err() != nil || (err != nil && !exited))
-	if exited && code > 0 {
+	// After a Ctrl-C or SIGTERM, sbx may exit on its own (130) before den's cancellation kills it: that
+	// status answers the signal, not the prompt, so den reports the interruption and exits 1.
+	if exited && code > 0 && ctx.Err() == nil {
 		return &sbx.ChildExit{Code: code}
 	}
 	return hidePrompt(err, args)
@@ -117,7 +119,8 @@ var stopPoll, stopBound = 200 * time.Millisecond, 5 * time.Second
 // by its session id, which names this call's claude and no other (Live instance included: that claude
 // is still this call's). Its status is not read: 1 only means claude ended first. The `pgrep -c -x claude`
 // check would then find the dying claude and keep the instance, so a created instance waits until
-// `pgrep -f <session>` answers 1; a bound reached or any other answer keeps it, with its own warning.
+// `pgrep -c -f <session>` answers 1 with the count 0; a bound reached or any other answer keeps it,
+// with its own warning.
 func finishTask(ctx context.Context, d Deps, instance, sessionID string, created, interrupted bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
@@ -151,15 +154,16 @@ func finishTask(ctx context.Context, d Deps, instance, sessionID string, created
 	}
 }
 
-// sessionEnded polls `pgrep -f <session>` every stopPoll until it answers 1, "no such process", for at
-// most stopBound; a match past the bound or ctx running out reports false, and any status other than
-// 0 and 1 (the VM gone, sbx failing) is returned as the error: that probe saw nothing either way.
+// sessionEnded polls `pgrep -c -f <session>` every stopPoll until it answers 1 with the count 0, "no
+// such process", for at most stopBound; a match past the bound or ctx running out reports false. Any
+// other answer (the VM gone, sbx failing, status 1 without the count, as in finishTask's check) is
+// returned as the error: that probe saw nothing either way.
 func sessionEnded(ctx context.Context, d Deps, instance, sessionID string) (bool, error) {
 	deadline := time.Now().Add(stopBound)
 	for {
-		_, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-f", sessionID)
+		out, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-c", "-f", sessionID)
 		if err != nil {
-			if code, ok := sbx.ExitCodeOf(err); ok && code == 1 {
+			if code, ok := sbx.ExitCodeOf(err); ok && code == 1 && strings.TrimSpace(string(out)) == "0" {
 				return true, nil
 			}
 			return false, err

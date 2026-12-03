@@ -200,7 +200,7 @@ func TestTaskStopsItsClaudeThenRemovesWhenSbxExecEndsWithNoStatus(t *testing.T) 
 	f := newUpFixture(t)
 	f.amOnARealDir(t, sbx.Response{Output: []byte("0\n"), Err: exitErr(1)})
 	pkill := "--no-input exec am pkill -f " + testSessionID
-	f.fake.Responses["--no-input exec am pgrep -f "+testSessionID] = sbx.Response{Err: exitErr(1)}
+	f.fake.Responses["--no-input exec am pgrep -c -f "+testSessionID] = sbx.Response{Output: []byte("0\n"), Err: exitErr(1)}
 	f.fake.PipeErr = &sbx.ExecError{Bin: "sbx", Args: []string{"exec", "fix the tests"}, Err: errors.New("signal: broken pipe")}
 	err := f.task("am", "--", "fix the tests")
 	if pipe, kill := f.pipeIndex(), f.callIndex(pkill); pipe < 0 || kill < pipe {

@@ -168,9 +168,9 @@ func TestFinishTaskWaitsForThisSessionToEndBeforeTheCheck(t *testing.T) {
 	f := newFixture(t)
 	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
 	pkill := "--no-input exec " + rec.Instance + " pkill -f id-1"
-	pgrep := "--no-input exec " + rec.Instance + " pgrep -f id-1"
+	pgrep := "--no-input exec " + rec.Instance + " pgrep -c -f id-1"
 	check := "--no-input exec " + rec.Instance + " pgrep -c -x claude"
-	f.fake.Queued = map[string][]sbx.Response{pgrep: {{}, {Err: exitStatus(1)}}}
+	f.fake.Queued = map[string][]sbx.Response{pgrep: {{Output: []byte("1\n")}, {Output: []byte("0\n"), Err: exitStatus(1)}}}
 	f.fake.Responses[check] = sbx.Response{Output: []byte("0\n"), Err: exitStatus(1)}
 
 	finishTask(canceled(), f.deps(), rec.Instance, "id-1", true, true)
@@ -194,7 +194,7 @@ func TestFinishTaskKeepsTheInstanceWhenItsClaudeDoesNotStop(t *testing.T) {
 	shortenStop(t)
 	f := newFixture(t)
 	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
-	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -f id-1"] = sbx.Response{}
+	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -c -f id-1"] = sbx.Response{}
 	var stderr bytes.Buffer
 	d := f.deps()
 	d.Err = &stderr
@@ -215,22 +215,50 @@ func TestFinishTaskKeepsTheInstanceWhenItsClaudeDoesNotStop(t *testing.T) {
 
 func TestFinishTaskKeepsTheInstanceWhenItCannotTellWhetherItsClaudeStopped(t *testing.T) {
 	shortenStop(t)
-	f := newFixture(t)
-	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
-	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -f id-1"] = sbx.Response{Err: exitStatus(125)}
-	var stderr bytes.Buffer
-	d := f.deps()
-	d.Err = &stderr
+	for name, r := range map[string]sbx.Response{
+		"another status":     {Err: exitStatus(125)},
+		"status 1, no count": {Err: exitStatus(1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+			f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -c -f id-1"] = r
+			var stderr bytes.Buffer
+			d := f.deps()
+			d.Err = &stderr
 
-	finishTask(canceled(), d, rec.Instance, "id-1", true, true)
+			finishTask(canceled(), d, rec.Instance, "id-1", true, true)
 
-	if f.removedVM() {
-		t.Errorf("the VM went: %v", f.fake.Calls)
+			if f.fake.HasCalled("--no-input", "exec", rec.Instance, "pgrep", "-c", "-x", "claude") {
+				t.Errorf("checked for another Claude although this one may still run: %v", f.fake.Calls)
+			}
+			if f.removedVM() {
+				t.Errorf("the VM went: %v", f.fake.Calls)
+			}
+			mustExist(t, recordPath(t, f.home, rec.Instance))
+			got := stderr.String()
+			if !strings.Contains(got, "cannot tell whether its Claude stopped") || strings.Contains(got, "did not stop") {
+				t.Errorf("stderr %q, want cannot tell whether its Claude stopped", got)
+			}
+		})
 	}
-	mustExist(t, recordPath(t, f.home, rec.Instance))
-	got := stderr.String()
-	if !strings.Contains(got, "cannot tell whether its Claude stopped") || strings.Contains(got, "did not stop") {
-		t.Errorf("stderr %q, want cannot tell whether its Claude stopped", got)
+}
+
+func TestTaskReportsTheInterruptionWhenSbxExitsOnItsOwnAfterCtrlC(t *testing.T) {
+	shortenStop(t)
+	f := newFixture(t)
+	f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+	f.fake.PipeErr = &sbx.ExecError{Bin: "sbx", Args: []string{"exec", "fix it"}, Err: exitStatus(130), Cancellation: context.Canceled}
+
+	err := Task(canceled(), f.deps(), Options{Nest: "am", Branch: "feat"},
+		TaskOptions{Prompt: "fix it", SessionID: "00000000-0000-4000-8000-000000000001"})
+
+	var child *sbx.ChildExit
+	if errors.As(err, &child) || !errors.Is(err, context.Canceled) {
+		t.Errorf("err %v, want the interruption, not claude's status", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "fix it") {
+		t.Errorf("err %q shows the prompt", err)
 	}
 }
 
