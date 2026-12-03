@@ -9,7 +9,7 @@ from a `den.yaml`, generates the `sbxenv.yaml` files `sbx env create` reads, run
 VM through a `den-claude` agent kit, and records what it created so `den rm` can undo exactly that.
 Nine commands: `up`, `exec`, `task`, `shell`, `ls`, `rm`, `build`, `scan`, `version`. `~/.den/` is the single
 source of truth; `DEN_HOME` / `--den-home` redirects it, which is what makes the whole suite
-hermetic. The sbx floor is **v0.54.0** (`sbx.MinVersion`), checked once by `up`, `exec` and `build`
+hermetic. The sbx floor is **v0.54.0** (`sbx.MinVersion`), checked once by `up`, `exec`, `task` and `build`
 before their first side effect.
 
 ## Commands

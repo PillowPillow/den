@@ -140,13 +140,17 @@ What den does at the end depends on the instance it found, whatever Claude's exi
 | Found | den does |
 |---|---|
 | no record and no VM | creates the instance, runs Claude, then removes it like `den rm` without `--force` |
-| a VM (running or stopped) | runs Claude and leaves the instance |
+| a record and a VM (running or stopped: `sbx exec` starts a stopped VM, measured) | runs Claude and leaves the instance |
 | a record without a VM | recreates the VM, runs Claude and keeps it: the record was there before the call |
 
-Before removing an instance it created, den asks the VM for any other Claude (`pgrep -x claude`): a
-second session attached meanwhile must not lose its VM. Only the answer "no such process" removes. The
-removal never forces, so a worktree with changes keeps everything. In every other case den keeps the
-instance and says why on stderr, and Claude's exit status stays the exit status:
+A VM without a record is refused before anything runs, as in `den up`.
+
+Before removing an instance it created, den asks the VM for any other Claude (`pgrep -c -x claude`,
+which matches a Claude started by `sbx exec` and an attached one alike, measured): a second session
+attached meanwhile must not lose its VM. Only exit status 1 with the count `0` on stdout removes, so an
+sbx failure that itself exits 1 keeps the instance rather than passing for "no Claude". The removal never forces, so a worktree with
+changes keeps everything. In every other case den keeps the instance and says why on stderr, and
+Claude's exit status stays the exit status:
 
 - `warning: kept <instance>: another Claude runs in it — run `den rm <instance>` when it ends`
 - `warning: kept <instance>: cannot tell whether another Claude runs in it (<error>) — run `den rm <instance>``
@@ -154,19 +158,33 @@ instance and says why on stderr, and Claude's exit status stays the exit status:
 
 A race remains: a Claude started between the check and the removal is not seen.
 
+Each run leaves its transcript in `sessions/<instance>/` under the den home, which `den rm` keeps, so a
+later run on the nest prints `<instance> loads the sessions kept in <dir>` on stderr.
+
 **`--json`** adds `--output-format json`, so the caller can tell a result of Claude from a failure of
-den or sbx. The keys of the result are unverified.
+den or sbx. Claude prints one object; measured on 2026-12-03 with Claude Code 2.1.325, its keys include
+`type` (`"result"`), `subtype` (`"success"`), `is_error`, `result` (the reply text), `session_id`,
+`num_turns`, `duration_ms`, `total_cost_usd`, `usage`, `stop_reason` and `permission_denials`.
 
-**Exit status.** Claude's own status when it is above 0; 1 when den fails (a refusal, an sbx error), the
-same as a Claude that exits 1, so read stderr to tell them apart without `--json`; 125 when sbx cannot
-execute (a missing sandbox, measured). Whether `sbx exec` itself can exit 1 on its own failures is
-unverified: if it can, the check then answers 1 and den removes the instance.
+**stdin.** den forwards its stdin to Claude. With an open stdin that sends nothing (a pipe left open),
+Claude waits 3 seconds, prints `Warning: no stdin data received in 3s, proceeding without it. …` on
+stderr, then runs; redirect `</dev/null` to skip the wait.
 
-**Ctrl-C and SIGTERM.** den kills the Claude of this call in the VM, by the session id it drew for the
-call (`pkill -f <session id>`, on an existing instance too), waits up to 5 seconds for it to end when it
-created the instance, then applies the rules above. If it did not stop, the instance stays:
+**Exit status.** 0 when Claude exits 0; Claude's own status when it is above 0 (an invalid `--model`
+gives 1, with the messages on stderr, measured); 1 when den fails (a refusal, an sbx error), the same as
+a Claude that exits 1, so read stderr to tell them apart without `--json`; 125 when sbx cannot execute
+(a missing sandbox, measured).
+
+**Ctrl-C and SIGTERM.** A Claude in the VM survives the end of the local `sbx exec` (measured), so den
+kills the Claude of this call in the VM, by the session id it drew for the call (`pkill -f <session id>`,
+on an existing instance too; Claude and its child processes end within about a second, measured),
+waits up to 5 seconds for it to end when it created the instance (`pgrep -f <session id>` until it
+answers 1: no wrapper process matches its own pattern, measured), then applies the rules above. If it
+did not stop, the instance stays:
 `warning: kept <instance>: its Claude did not stop — run `den rm <instance>``. Cleanup is bounded to
-2 minutes. A `SIGKILL` of den runs no cleanup and leaves the VM.
+2 minutes. den then exits 1 with the interrupted `sbx exec` error on stderr, the prompt hidden
+(`den: sbx --no-input exec … --session-id <uuid> -- <prompt>: interrupted (canceled): signal: killed`).
+A `SIGKILL` of den runs no cleanup and leaves the VM.
 
 **Known limits, not handled.**
 
@@ -174,17 +192,17 @@ created the instance, then applies the rules above. If it did not stop, the inst
   a VM. The next `den task` finds it Recorded or Live and keeps it: remove it with `den rm <instance>`.
 - Two `den task` runs on the same nest at once, without `-w`, can both create the same instance.
 - Code Mode is off: under `-p` Claude Code turns it on only when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`
-  is in the `env` block of `--settings` (read in the 2.1.334 binary, not run), and den passes no `--settings`.
+  is in the `env` block of `--settings` (read in the 2.1.334 binary, not run), and den passes no
+  `--settings`. On 2.1.325 that setting changed nothing observed.
 
-**Unverified** (not measured in a VM yet):
+**Unverified.** What this section calls measured was measured on 2026-12-03 with Claude Code 2.1.325 in
+the VM; these points were not:
 
-- Whether `pgrep -x claude` matches both a Claude started by `sbx exec` and an attached one. One
-  measure: in a live VM an attached `claude -r` had the process name `claude`, and `pgrep -x claude`
-  returned 0.
-- Whether Claude survives a killed `sbx exec`.
-- Whether `claude -p` waits on an open stdin (den forwards its own).
-- Claude's exit status for an invalid model.
-- Whether `pgrep -f <session id>` through `sbx exec` matches a wrapper process.
+- Whether an sbx failure exits 1 on its own (none found, none excluded). The removal check above does
+  not rely on the status alone, so such a failure keeps the instance.
+- How a terminal stdin behaves through `sbx exec` (it has no `-t`, so Claude likely sees a pipe and
+  takes the 3-second path above).
+- Code Mode on 2.1.334.
 
 ## `den shell`
 
