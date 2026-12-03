@@ -3,6 +3,7 @@ package instance
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"path/filepath"
 	"slices"
@@ -59,11 +60,38 @@ func TestNewSessionIDIsAVersion4UUID(t *testing.T) {
 	}
 }
 
+func TestTaskRefusesASessionIDThatIsNotAVersion4UUIDBeforeAnySbxCall(t *testing.T) {
+	for _, id := range []string{"", "1", "00000000-0000-4000-8000-00000000000", "00000000-0000-1000-8000-000000000001",
+		"00000000-0000-4000-c000-000000000001", "0000000A-0000-4000-8000-000000000001", "00000000x0000-4000-8000-000000000001"} {
+		f := newFixture(t)
+		f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+		err := Task(context.Background(), f.deps(), Options{Nest: "am", Branch: "feat"}, TaskOptions{Prompt: "fix it", SessionID: id})
+		if err == nil || !strings.Contains(err.Error(), "session id") {
+			t.Errorf("session id %q: err %v, want a session id refusal", id, err)
+		}
+		if len(f.fake.Calls) > 0 || len(f.fake.Pipes) > 0 {
+			t.Errorf("session id %q: sbx called: %v %v", id, f.fake.Calls, f.fake.Pipes)
+		}
+	}
+}
+
+func TestValidSessionIDAcceptsWhatNewSessionIDDraws(t *testing.T) {
+	for range 100 {
+		id, err := NewSessionID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !validSessionID(id) {
+			t.Fatalf("refused %q", id)
+		}
+	}
+}
+
 func TestFinishTaskReportsARefusedRemoval(t *testing.T) {
 	f := newFixture(t)
 	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
 	notes := writeFile(t, filepath.Join(rec.Repos[0].Mount, "notes.txt"), "work\n")
-	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -x claude"] = sbx.Response{Err: exitStatus(1)}
+	f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -c -x claude"] = sbx.Response{Output: []byte("0\n"), Err: exitStatus(1)}
 	var stderr bytes.Buffer
 	d := f.deps()
 	d.Err = &stderr
@@ -76,6 +104,34 @@ func TestFinishTaskReportsARefusedRemoval(t *testing.T) {
 	mustExist(t, recordPath(t, f.home, rec.Instance), notes)
 	if got := stderr.String(); !strings.Contains(got, "warning: kept "+rec.Instance) || !strings.Contains(got, "notes.txt") {
 		t.Errorf("stderr %q, want the kept instance and notes.txt named", got)
+	}
+}
+
+func TestFinishTaskKeepsACreatedInstanceWhenTheCheckIsUnclear(t *testing.T) {
+	for name, r := range map[string]sbx.Response{
+		"status 1, no count": {Err: exitStatus(1)},
+		"status 1, a count":  {Output: []byte("2\n"), Err: exitStatus(1)},
+		"no exit status":     {Output: []byte("0\n"), Err: errors.New("sbx: not signed in")},
+		"another status":     {Output: []byte("0\n"), Err: exitStatus(125)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
+			f.fake.Responses["--no-input exec "+rec.Instance+" pgrep -c -x claude"] = r
+			var stderr bytes.Buffer
+			d := f.deps()
+			d.Err = &stderr
+
+			finishTask(context.Background(), d, rec.Instance, "id-1", true, false)
+
+			if f.removedVM() {
+				t.Errorf("the VM went: %v", f.fake.Calls)
+			}
+			mustExist(t, recordPath(t, f.home, rec.Instance))
+			if got := stderr.String(); !strings.Contains(got, "cannot tell whether another Claude runs in it") {
+				t.Errorf("stderr %q, want cannot tell", got)
+			}
+		})
 	}
 }
 
@@ -102,7 +158,7 @@ func TestFinishTaskStopsThisSessionWhenInterrupted(t *testing.T) {
 	if !fake.HasCalled("--no-input", "exec", "am", "pkill", "-f", "id-1") {
 		t.Errorf("no pkill of this session: %v", fake.Calls)
 	}
-	if fake.HasCalled("--no-input", "exec", "am", "pgrep", "-x", "claude") {
+	if fake.HasCalled("--no-input", "exec", "am", "pgrep", "-c", "-x", "claude") {
 		t.Errorf("checked for another Claude in an instance it did not create: %v", fake.Calls)
 	}
 }
@@ -113,9 +169,9 @@ func TestFinishTaskWaitsForThisSessionToEndBeforeTheCheck(t *testing.T) {
 	rec := f.created(t, repos(repoEntry(f.committedRepo(t, "api"), false)))
 	pkill := "--no-input exec " + rec.Instance + " pkill -f id-1"
 	pgrep := "--no-input exec " + rec.Instance + " pgrep -f id-1"
-	check := "--no-input exec " + rec.Instance + " pgrep -x claude"
+	check := "--no-input exec " + rec.Instance + " pgrep -c -x claude"
 	f.fake.Queued = map[string][]sbx.Response{pgrep: {{}, {Err: exitStatus(1)}}}
-	f.fake.Responses[check] = sbx.Response{Err: exitStatus(1)}
+	f.fake.Responses[check] = sbx.Response{Output: []byte("0\n"), Err: exitStatus(1)}
 
 	finishTask(canceled(), f.deps(), rec.Instance, "id-1", true, true)
 
@@ -145,7 +201,7 @@ func TestFinishTaskKeepsTheInstanceWhenItsClaudeDoesNotStop(t *testing.T) {
 
 	finishTask(canceled(), d, rec.Instance, "id-1", true, true)
 
-	if f.fake.HasCalled("--no-input", "exec", rec.Instance, "pgrep", "-x", "claude") {
+	if f.fake.HasCalled("--no-input", "exec", rec.Instance, "pgrep", "-c", "-x", "claude") {
 		t.Errorf("checked for another Claude although this one did not stop: %v", f.fake.Calls)
 	}
 	if f.removedVM() {

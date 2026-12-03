@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/PillowPillow/den/v2/internal/registry"
@@ -29,6 +30,27 @@ func NewSessionID() (string, error) {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }
 
+// validSessionID accepts exactly what NewSessionID returns: 8-4-4-4-12 lowercase hex, version
+// nibble 4, variant nibble 8, 9, a or b.
+func validSessionID(id string) bool {
+	if len(id) != 36 || id[14] != '4' || !strings.ContainsRune("89ab", rune(id[19])) {
+		return false
+	}
+	for i, c := range []byte(id) {
+		switch i {
+		case 8, 13, 18, 23:
+			if c != '-' {
+				return false
+			}
+		default:
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // taskArgs is the sbx argv of one `claude -p`, built on Attach's rules: the add_dirs variable rides
 // on this exec (sbx exec -e), and the prompt follows a `--` of its own, so a prompt that starts with
 // `-` is not read as a flag and --add-dir does not swallow it as one more folder (P17, P18). No --settings:
@@ -47,6 +69,12 @@ func taskArgs(r registry.Record, workdir string, addDirs bool, t TaskOptions) []
 // Task is Exec with claude -p as the command: it never asks, creates the instance unless its VM
 // runs, and returns claude's own status as a *sbx.ChildExit.
 func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
+	// The id is the pattern of the `pkill -f` an interrupted run sends: "" or a short id would match
+	// every process in the VM, on a Live instance someone else's attached Claude included. Only the
+	// form NewSessionID draws passes, checked before ensure so that a refusal has no side effect.
+	if !validSessionID(t.SessionID) {
+		return fmt.Errorf("session id %q is not a lowercase UUID v4", t.SessionID)
+	}
 	o.NoInput = true
 	p, rec, err := ensure(ctx, d, o)
 	if err != nil {
@@ -61,15 +89,19 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	return hidePrompt(err, args)
 }
 
-// stopPoll and stopBound pace the wait for an interrupted claude to end; variables so tests shorten them.
+// stopPoll and stopBound pace the wait for an interrupted claude to end: stopBound bounds the polling
+// between probes, not a probe itself, which the 2-minute cleanup context cuts if it hangs. Variables
+// so tests shorten them.
 var stopPoll, stopBound = 200 * time.Millisecond, 5 * time.Second
 
 // finishTask removes the instance when this call created it, whatever claude's status: an instance
 // den task found (Live, or Recorded and recreated) belongs to whoever made it, and stays. Before the
-// removal it asks the VM for any other claude (`pgrep -x claude` matches the one of a `den up`
+// removal it asks the VM for any other claude (`pgrep -c -x claude` matches the one of a `den up`
 // attach and of an `sbx exec` alike): a second session, attached while this one ran, must not lose
-// its VM. Only pgrep's status 1, "no such process", removes; a match or any other outcome (pgrep
-// missing, the VM gone, sbx failing) keeps the instance, since a VM wrongly kept costs a `den rm`
+// its VM. Only status 1 together with a stdout of exactly "0" removes: procps prints the count 0
+// and exits 1 when nothing matches, whereas status 1 alone could be sbx's own failure, which puts
+// its messages on stderr, not a count on stdout (Run returns stdout even with an error). A match or any other outcome (pgrep missing, the
+// VM gone, sbx failing, no exit status) keeps the instance, since a VM wrongly kept costs a `den rm`
 // and one wrongly removed costs someone's session. The check and the removal still race a claude
 // started between them. Remove never forces, so a dirty worktree keeps everything and its refusal,
 // which names the files and the remedy, becomes a warning: claude's status stays the exit status.
@@ -95,12 +127,12 @@ func finishTask(ctx context.Context, d Deps, instance, sessionID string, created
 	if !created {
 		return
 	}
-	_, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-x", "claude")
+	out, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-c", "-x", "claude")
 	switch code, ok := sbx.ExitCodeOf(err); {
 	case err == nil:
 		fmt.Fprintf(d.Err, "warning: kept %s: another Claude runs in it — run `den rm %s` when it ends\n", instance, instance)
 		return
-	case !ok || code != 1:
+	case !ok || code != 1 || strings.TrimSpace(string(out)) != "0":
 		fmt.Fprintf(d.Err, "warning: kept %s: cannot tell whether another Claude runs in it (%v) — run `den rm %s`\n", instance, err, instance)
 		return
 	}
