@@ -29,7 +29,7 @@ type Options struct {
 	Nest      string
 	Branch    string // -w, as typed
 	Selection nest.Selection
-	NoInput   bool   // den exec
+	NoInput   string // the command that never asks, "den exec" or "den task"; empty for den up
 	Workdir   string // --workdir override, VM path, passed verbatim
 	Prompt    string // den up: Claude's first prompt, for this attach only; empty for none
 }

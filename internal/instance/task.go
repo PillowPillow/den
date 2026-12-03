@@ -75,7 +75,7 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	if !validSessionID(t.SessionID) {
 		return fmt.Errorf("session id %q is not a lowercase UUID v4", t.SessionID)
 	}
-	o.NoInput = true
+	o.NoInput = "den task"
 	p, rec, err := ensure(ctx, d, o)
 	if err != nil {
 		return err

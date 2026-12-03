@@ -51,8 +51,8 @@ type Plan struct {
 // Prepare resolves o into a Plan and makes every refusal den can decide before
 // the first side effect. It writes nothing but the nest index nest.Find claims.
 func Prepare(ctx context.Context, d Deps, o Options) (*Plan, error) {
-	if o.NoInput && o.Selection.Interactive {
-		return nil, errors.New("-i cannot be used with den exec: it never asks")
+	if o.NoInput != "" && o.Selection.Interactive {
+		return nil, fmt.Errorf("-i cannot be used with %s: it never asks", o.NoInput)
 	}
 	file, global, err := nest.Find(d.DenHome, d.Cwd, o.Nest)
 	if err != nil {
@@ -191,9 +191,9 @@ func confirmMissing(ctx context.Context, d Deps, o Options, missing *nest.Missin
 	if n > 1 {
 		what = fmt.Sprintf("these %d repos", n)
 	}
-	if o.NoInput {
-		return fmt.Errorf("%w\nden exec never asks: clone %s, or run `den up %s` in a terminal to start %s without %s",
-			missing, what, o.Nest, instance, what)
+	if o.NoInput != "" {
+		return fmt.Errorf("%w\n%s never asks: clone %s, or run `den up %s` in a terminal to start %s without %s",
+			missing, o.NoInput, what, o.Nest, instance, what)
 	}
 	if d.IsTTY == nil || !d.IsTTY() {
 		return fmt.Errorf("%w\nden up asks before it starts %s without %s: clone %s, or run it in a terminal",

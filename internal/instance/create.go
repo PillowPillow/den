@@ -508,7 +508,7 @@ func startDetached(ctx context.Context, d Deps, p *Plan, instance string) error 
 // Exec is Up's scripted twin: it never asks, and pipes one command through sbx
 // in the start folder. The command's own status comes back as a *sbx.ChildExit.
 func Exec(ctx context.Context, d Deps, o Options, argv []string) error {
-	o.NoInput = true
+	o.NoInput = "den exec"
 	p, rec, err := ensure(ctx, d, o)
 	if err != nil {
 		return err
