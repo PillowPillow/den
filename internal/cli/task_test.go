@@ -126,7 +126,7 @@ func TestTaskWithJSONAsksClaudeForJSON(t *testing.T) {
 	}
 }
 
-const pgrepKey = "--no-input exec am pgrep -x claude"
+const pgrepKey = "--no-input exec am pgrep -c -x claude"
 
 func (f *upFixture) amOnARealDir(t *testing.T, pgrep sbx.Response) {
 	t.Helper()
@@ -172,7 +172,7 @@ func (f *upFixture) recordKept(t *testing.T) {
 
 func TestTaskRemovesTheInstanceItCreated(t *testing.T) {
 	f := newUpFixture(t)
-	f.amOnARealDir(t, sbx.Response{Err: exitErr(1)})
+	f.amOnARealDir(t, sbx.Response{Output: []byte("0\n"), Err: exitErr(1)})
 	if err := f.task("am", "--", "fix the tests"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestTaskRemovesTheInstanceItCreated(t *testing.T) {
 
 func TestTaskRemovesTheInstanceItCreatedWhenClaudeFails(t *testing.T) {
 	f := newUpFixture(t)
-	f.amOnARealDir(t, sbx.Response{Err: exitErr(1)})
+	f.amOnARealDir(t, sbx.Response{Output: []byte("0\n"), Err: exitErr(1)})
 	f.fake.PipeErr = exitErr(1)
 	err := f.task("am", "--", "fix the tests")
 	f.recordGone(t)
@@ -224,7 +224,7 @@ func TestTaskKeepsARecordedInstanceItRecreated(t *testing.T) {
 	f := newUpFixture(t)
 	rec := f.mountedAm(t)
 	f.project(t, [2]string{"am", "repos: [{path: " + rec.Repos[0].Repo + "}]"})
-	f.fake.Responses[pgrepKey] = sbx.Response{Err: exitErr(1)}
+	f.fake.Responses[pgrepKey] = sbx.Response{Output: []byte("0\n"), Err: exitErr(1)}
 	if err := f.task("am", "--", "fix the tests"); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestTaskKeepsARecordedInstanceItRecreated(t *testing.T) {
 func TestTaskKeepsALiveInstance(t *testing.T) {
 	f := newUpFixture(t)
 	f.liveAm(t, "stale")
-	f.fake.Responses[pgrepKey] = sbx.Response{Err: exitErr(1)}
+	f.fake.Responses[pgrepKey] = sbx.Response{Output: []byte("0\n"), Err: exitErr(1)}
 	if err := f.task("am", "--", "fix the tests"); err != nil {
 		t.Fatal(err)
 	}
