@@ -82,8 +82,11 @@ func Task(ctx context.Context, d Deps, o Options, t TaskOptions) error {
 	}
 	args := taskArgs(rec, p.Workdir, p.Resolved.AddDirs, t)
 	err = d.Sbx.Pipe(ctx, args...)
-	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, ctx.Err() != nil)
-	if code, ok := sbx.ExitCodeOf(err); ok && code > 0 {
+	code, exited := sbx.ExitCodeOf(err)
+	// An sbx exec that ends with no exit status (a signal, a closed stdout under `| head`) leaves this
+	// call's claude running in the VM as a Ctrl-C does, so it gets the same stop.
+	finishTask(ctx, d, rec.Instance, t.SessionID, p.State == Absent, ctx.Err() != nil || (err != nil && !exited))
+	if exited && code > 0 {
 		return &sbx.ChildExit{Code: code}
 	}
 	return hidePrompt(err, args)
@@ -106,22 +109,29 @@ var stopPoll, stopBound = 200 * time.Millisecond, 5 * time.Second
 // started between them. Remove never forces, so a dirty worktree keeps everything and its refusal,
 // which names the files and the remedy, becomes a warning: claude's status stays the exit status.
 //
-// After a Ctrl-C or a SIGTERM (interrupted), ctx is already canceled, so every step runs on a copy
-// that ignores the cancellation; it carries a bound of its own because root's NotifyContext swallows
-// a second Ctrl-C until den returns, and a cleanup stuck on sbx would leave no way out. Killing the
+// interrupted is a Ctrl-C, a SIGTERM or an `sbx exec` that ended with no exit status. After a signal
+// to den, ctx is already canceled, so every step runs on a copy that ignores the cancellation; it
+// carries a bound of its own because root's NotifyContext swallows a second Ctrl-C until den
+// returns, and a cleanup stuck on sbx would leave no way out. Killing the
 // local `sbx exec` does not reliably reach the claude it started in the VM, so den kills it there,
 // by its session id, which names this call's claude and no other (Live instance included: that claude
 // is still this call's). Its status is not read: 1 only means claude ended first. The `pgrep -c -x claude`
 // check would then find the dying claude and keep the instance, so a created instance waits until
-// `pgrep -f <session>` answers 1; a bound reached or any other answer keeps it, as above.
+// `pgrep -f <session>` answers 1; a bound reached or any other answer keeps it, with its own warning.
 func finishTask(ctx context.Context, d Deps, instance, sessionID string, created, interrupted bool) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
 	defer cancel()
 	if interrupted {
 		_, _ = d.Sbx.Run(ctx, "--no-input", "exec", instance, "pkill", "-f", sessionID)
-		if created && !sessionEnded(ctx, d, instance, sessionID) {
-			fmt.Fprintf(d.Err, "warning: kept %s: its Claude did not stop — run `den rm %s`\n", instance, instance)
-			return
+		if created {
+			switch ended, err := sessionEnded(ctx, d, instance, sessionID); {
+			case err != nil:
+				fmt.Fprintf(d.Err, "warning: kept %s: cannot tell whether its Claude stopped (%v) — run `den rm %s`\n", instance, err, instance)
+				return
+			case !ended:
+				fmt.Fprintf(d.Err, "warning: kept %s: its Claude did not stop — run `den rm %s`\n", instance, instance)
+				return
+			}
 		}
 	}
 	if !created {
@@ -142,20 +152,24 @@ func finishTask(ctx context.Context, d Deps, instance, sessionID string, created
 }
 
 // sessionEnded polls `pgrep -f <session>` every stopPoll until it answers 1, "no such process", for at
-// most stopBound; a match past the bound, any other status or ctx running out reports false.
-func sessionEnded(ctx context.Context, d Deps, instance, sessionID string) bool {
+// most stopBound; a match past the bound or ctx running out reports false, and any status other than
+// 0 and 1 (the VM gone, sbx failing) is returned as the error: that probe saw nothing either way.
+func sessionEnded(ctx context.Context, d Deps, instance, sessionID string) (bool, error) {
 	deadline := time.Now().Add(stopBound)
 	for {
 		_, err := d.Sbx.Run(ctx, "--no-input", "exec", instance, "pgrep", "-f", sessionID)
-		if code, ok := sbx.ExitCodeOf(err); err != nil {
-			return ok && code == 1
+		if err != nil {
+			if code, ok := sbx.ExitCodeOf(err); ok && code == 1 {
+				return true, nil
+			}
+			return false, err
 		}
 		if !time.Now().Before(deadline) {
-			return false
+			return false, nil
 		}
 		select {
 		case <-ctx.Done():
-			return false
+			return false, nil
 		case <-time.After(stopPoll):
 		}
 	}

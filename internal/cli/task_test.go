@@ -196,6 +196,22 @@ func TestTaskRemovesTheInstanceItCreatedWhenClaudeFails(t *testing.T) {
 	}
 }
 
+func TestTaskStopsItsClaudeThenRemovesWhenSbxExecEndsWithNoStatus(t *testing.T) {
+	f := newUpFixture(t)
+	f.amOnARealDir(t, sbx.Response{Output: []byte("0\n"), Err: exitErr(1)})
+	pkill := "--no-input exec am pkill -f " + testSessionID
+	f.fake.Responses["--no-input exec am pgrep -f "+testSessionID] = sbx.Response{Err: exitErr(1)}
+	f.fake.PipeErr = &sbx.ExecError{Bin: "sbx", Args: []string{"exec", "fix the tests"}, Err: errors.New("signal: broken pipe")}
+	err := f.task("am", "--", "fix the tests")
+	if pipe, kill := f.pipeIndex(), f.callIndex(pkill); pipe < 0 || kill < pipe {
+		t.Errorf("order: pipe %d, pkill %d in %v", pipe, kill, f.fake.Calls)
+	}
+	f.recordGone(t)
+	if code, den := ExitStatus(err); code != 1 || !den || strings.Contains(err.Error(), "fix the tests") {
+		t.Errorf("ExitStatus = (%d, %v), want (1, true) with the prompt hidden; err %v", code, den, err)
+	}
+}
+
 func TestTaskKeepsACreatedInstanceWhereAnotherClaudeRuns(t *testing.T) {
 	f := newUpFixture(t)
 	f.amOnARealDir(t, sbx.Response{})

@@ -23,7 +23,7 @@ func newTaskCmd(deps Deps, denHome *string) *cobra.Command {
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeNest(deps, denHome),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Here, not left to Prepare, whose refusal names den exec.
+			// Here, before any other check, with the remedy Prepare's own refusal lacks.
 			if o.Selection.Interactive {
 				return errors.New("-i cannot be used with den task: it never asks — use --only/--without to pick the optional repos")
 			}
