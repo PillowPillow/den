@@ -17,7 +17,7 @@ import (
 // ExecError's chain, which both methods build identically. runner_test.go
 // already runs `&Exec{Bin: "sh"}` — this file's one licensed process spawn.
 func TestExitCodeOfReadsTheChildStatus(t *testing.T) {
-	e := &Exec{Bin: "sh"}
+	e := &Exec{Bin: "sh", tty: &recordingTerminal{}}
 	err := e.Attach(context.Background(), "-c", "exit 42")
 	if err == nil {
 		t.Fatal("a child exiting 42 must produce an error")
