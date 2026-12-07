@@ -134,7 +134,7 @@ func TestExecErrorDetailIsTheCauseWithoutTheArgv(t *testing.T) {
 // differently on one side or the other.
 func TestExecAttachMissingBinaryProducesAnActionableMessage(t *testing.T) {
 	const bin = "den-binary-that-does-not-exist-x7q"
-	e := &Exec{Bin: bin}
+	e := &Exec{Bin: bin, tty: &recordingTerminal{}}
 
 	err := e.Attach(context.Background(), "exec", "-it", "api", "bash", "-l")
 	if err == nil {
@@ -823,7 +823,7 @@ func TestExecAttachTransmitsDenEnvironment(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", socket)
 	witness := filepath.Join(t.TempDir(), "socket-seen")
 
-	e := &Exec{Bin: "sh"}
+	e := &Exec{Bin: "sh", tty: &recordingTerminal{}}
 	// `sh -c SCRIPT ARG0`: the first argument after the script becomes $0.
 	if err := e.Attach(context.Background(), "-c", `printf %s "$SSH_AUTH_SOCK" > "$0"`, witness); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -850,7 +850,7 @@ func TestExecAttachIgnoresContextCancellation(t *testing.T) {
 		cancel()
 	}()
 
-	e := &Exec{Bin: "sh"}
+	e := &Exec{Bin: "sh", tty: &recordingTerminal{}}
 	if err := e.Attach(ctx, "-c", "sleep 0.05"); err != nil {
 		t.Errorf("unexpected error: %v (context cancellation must not affect Attach)", err)
 	}

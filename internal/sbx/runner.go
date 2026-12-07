@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"golang.org/x/term"
 )
 
 // Runner is den's ONLY point of contact with the sbx CLI. Everything goes
@@ -70,6 +68,8 @@ type Exec struct {
 	// defaultDrainDelay. Adjustable so bound tests take milliseconds rather
 	// than seconds.
 	DrainDelay time.Duration
+	// tty is the terminal Attach hands over; nil means the process's own.
+	tty terminal
 }
 
 // NewExec builds a real Runner. Empty bin ⇒ "sbx" (resolved via the PATH).
@@ -400,11 +400,20 @@ func (e *Exec) Attach(ctx context.Context, args ...string) error {
 	// mouse reporting on. den, still alive, puts back the termios it handed over
 	// and turns the modes off. A den killed with sbx (SIGKILL to the group,
 	// SIGHUP) restores nothing; a shell precmd hook is the remedy there.
-	if state, err := term.GetState(int(os.Stdin.Fd())); err == nil {
-		defer func() { _ = term.Restore(int(os.Stdin.Fd()), state) }()
+	// Input is discarded only after a failure, so keys typed ahead of a clean
+	// exit still reach the shell.
+	tty := e.tty
+	if tty == nil {
+		tty = hostTerminal{in: os.Stdin, out: os.Stdout}
 	}
-	defer restoreTerminal(os.Stdout, term.IsTerminal(int(os.Stdout.Fd())))
-	if err := cmd.Run(); err != nil {
+	restore := tty.save()
+	err := cmd.Run()
+	tty.reset(err != nil)
+	if err != nil {
+		tty.discardInput()
+	}
+	restore()
+	if err != nil {
 		// *ExecError, not a fmt.Errorf: the rendered message is the SAME
 		// (empty Stderr ⇒ ExecError.Error falls back to e.Err, so
 		// "sbx exec -it ... : exit status 1", word for word what the previous
