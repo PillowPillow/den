@@ -7,6 +7,16 @@ release with `/release`.
 Lines describe what changed for someone using den. The commit history is in the repo; it is
 not repeated here.
 
+## v2.8.1 — 2026-12-08
+
+### Fixed
+- `den up` and `den shell` give the terminal back in a usable state when sbx dies under them, for example
+  when an sbx update ends running sessions: den restores the terminal settings and turns off the mouse
+  reporting, focus events and bracketed paste that Claude Code had enabled. After such a failure it also
+  discards the mouse reports already queued and resets the kitty and modifyOtherKeys keyboard modes. Without
+  this, every mouse move printed `35;51;30M…` at the shell prompt until the pane was closed. A den killed
+  together with sbx still restores nothing.
+
 ## v2.8.0 — 2026-12-03
 
 ### Added
