@@ -9,16 +9,23 @@ on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   test:
     uses: ./.github/workflows/gates.yml
+    permissions:
+      contents: read
 
   release:
     needs: test
     runs-on: ubuntu-latest
+    # `TAP_GITHUB_TOKEN` can push to the Homebrew tap, so it lives in the
+    # `release` environment, whose deployment policy admits only `v*` tags: a
+    # workflow pushed on any branch cannot read it, as it could a repo secret.
+    environment: release
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
