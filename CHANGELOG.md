@@ -7,6 +7,11 @@ release with `/release`.
 Lines describe what changed for someone using den. The commit history is in the repo; it is
 not repeated here.
 
+## v2.8.3 — 2026-12-08
+
+Same code as v2.8.2: this release changes only the release pipeline, which now reads the
+Homebrew tap token from a `release` environment limited to `v*` tags.
+
 ## v2.8.2 — 2026-12-08
 
 Same code as v2.8.1, released again because the v2.8.1 Homebrew cask could not be updated: upgrade
