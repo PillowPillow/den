@@ -18,4 +18,4 @@ den wrote this file when it created this VM. It lists the repos this VM can reac
 
 A repo missing from "Mounted repos" is not available in this VM. Say so, and ask the human to add it: `den rm oauth`, then `den up oauth --repo <host path>`, or add the repo to the nest. Do not look for it elsewhere and do not clone it.
 
-The host paths of this machine's other repos are in the `machine` list of the JSON file named by the environment variable `DEN_REPOS`. Filter it by name, do not print it whole: `jq -r '.machine[] | select(.name | contains("<name>")) | .path' "$DEN_REPOS"`. If the repo is not there, ask the human for its path.
+The host paths of this machine's other repos are in the `machine` list of the JSON file named by the environment variable `DEN_REPOS`. Filter it, do not print it whole: `jq -r --arg n "<name>" '.machine[] | select([.name, (.path | split("/") | last)] | any(ascii_downcase | contains($n | ascii_downcase))) | .path' "$DEN_REPOS"`. If the repo is not there, ask the human for its path.
