@@ -242,8 +242,10 @@ At each create, den writes the instance's repo map into the VM: the mounted repo
 branch under `-w`), the nest's optional repos left out, and the machine's other repos: the keys of
 the global `repos:`, then the clones of the `den scan` table that no global key points to, under
 their folder name. A folder that is gone is left out.
-Claude loads it from `~/.claude/rules/den-instance.md` in every session. Scripts read the same map
-as JSON from `$DEN_REPOS` (`/home/agent/.den/repos.json`). The map never changes for the life of the
+Claude loads the first two lists from `~/.claude/rules/den-instance.md` in every session. The
+machine's other repos are only in the JSON form, `$DEN_REPOS` (`/home/agent/.den/repos.json`), which
+carries the three lists for scripts: Claude looks a repo up there when it needs a host path, so the
+number of clones on your machine costs no context. The map never changes for the life of the
 VM, like its mounts: to add a repo, run `den rm <instance>`, then `den up <nest> --repo <path>`.
 `DEN_REPOS` belongs to den: an `env:` that sets it is refused.
 
