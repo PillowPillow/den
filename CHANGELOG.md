@@ -7,6 +7,14 @@ release with `/release`.
 Lines describe what changed for someone using den. The commit history is in the repo; it is
 not repeated here.
 
+## v2.8.4 — 2026-12-24
+
+### Fixed
+- The repo map Claude loads in every session of a VM (`~/.claude/rules/den-instance.md`) no longer lists the
+  machine's other repos: with over 100 clones known to `den scan`, that list was most of the file and took
+  several thousand tokens of context per session. It stays in `$DEN_REPOS`, and the map tells Claude how to
+  look one repo up there. An existing VM keeps its old map until `den rm` and `den up` recreate it.
+
 ## v2.8.3 — 2026-12-08
 
 Same code as v2.8.2: this release changes only the release pipeline, which now reads the
