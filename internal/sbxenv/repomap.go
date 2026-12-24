@@ -57,6 +57,8 @@ func RenderRepoMapJSON(m RepoMap) ([]byte, error) {
 }
 
 // RenderRepoMapMarkdown names no agent and no project convention: Codex will read the same text.
+// The agent loads it in every session, so the machine list (one line per clone of the host, over 100
+// on a real one) stays in the JSON, with a filtered lookup: printing that file costs more than the list.
 func RenderRepoMapMarkdown(m RepoMap) []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# den instance %s\n\n", m.Instance)
@@ -66,13 +68,12 @@ func RenderRepoMapMarkdown(m RepoMap) []byte {
 	fmt.Fprintf(&b, "- Start folder: %s\n", m.Start)
 	section(&b, "Mounted repos", "", m.Mounted)
 	section(&b, "Repos of the nest not mounted", "host path ", m.NestNotMounted)
-	section(&b, "Other repos of this machine", "host path ", m.Machine)
 	up := "den up " + m.Nest
 	if m.WorktreeBranch != "" {
 		up += " -w " + m.WorktreeBranch
 	}
 	fmt.Fprintf(&b, "\nA repo missing from \"Mounted repos\" is not available in this VM. Say so, and ask the human to add it: `den rm %s`, then `%s --repo <host path>`, or add the repo to the nest. Do not look for it elsewhere and do not clone it.\n", m.Instance, up)
-	fmt.Fprintf(&b, "\nThe same data as JSON is in the file named by the environment variable `%s`.\n", RepoMapEnv)
+	fmt.Fprintf(&b, "\nThe host paths of this machine's other repos are in the `machine` list of the JSON file named by the environment variable `%[1]s`. Filter it by name, do not print it whole: `jq -r '.machine[] | select(.name | contains(\"<name>\")) | .path' \"$%[1]s\"`. If the repo is not there, ask the human for its path.\n", RepoMapEnv)
 	return b.Bytes()
 }
 

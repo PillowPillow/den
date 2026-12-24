@@ -38,7 +38,7 @@ func TestRenderRepoMapJSONMatchesGolden(t *testing.T) {
 func TestRenderRepoMapEmptyListsRenderNone(t *testing.T) {
 	m := RepoMap{Schema: 1, Instance: "x", Nest: "x", ConfigFile: "/p/den.yaml", Template: "t", Start: "/p"}
 	md := string(RenderRepoMapMarkdown(m))
-	for _, heading := range []string{"## Mounted repos", "## Repos of the nest not mounted", "## Other repos of this machine"} {
+	for _, heading := range []string{"## Mounted repos", "## Repos of the nest not mounted"} {
 		if !strings.Contains(md, heading+"\n\n- (none)\n") {
 			t.Errorf("no `- (none)` under %q:\n%s", heading, md)
 		}
@@ -51,6 +51,17 @@ func TestRenderRepoMapEmptyListsRenderNone(t *testing.T) {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("JSON lacks %s:\n%s", want, js)
 		}
+	}
+}
+
+func TestRenderRepoMapMarkdownSizeIgnoresTheMachineList(t *testing.T) {
+	m := sampleRepoMap()
+	want := string(RenderRepoMapMarkdown(m))
+	for range 200 {
+		m.Machine = append(m.Machine, MappedRepo{Name: "other", Path: "/p/other"})
+	}
+	if got := string(RenderRepoMapMarkdown(m)); got != want {
+		t.Errorf("the machine list reaches the Markdown:\n%s", got)
 	}
 }
 
